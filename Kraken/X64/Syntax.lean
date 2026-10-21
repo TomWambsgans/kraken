@@ -287,6 +287,11 @@ inductive AvxOperation (w : AvxWidth)
   | vprord (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
   | vpsrld (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
   | vpternlogd (_ : AvxDst w) (src2 src3 : AvxRegOrMem w) (imm : ConstExpr)
+  | vpshufb (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vshufps (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
+  | vpermi2q (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpermi2d (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vinserti64x4 (_ : AvxDst w) (src1 : AvxRegOrMem w) (src2 : AvxRegOrMem .W256) (imm : ConstExpr)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
 inductive Instr
@@ -353,7 +358,10 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .vprord dst src imm | .vpsrld dst src imm => dst.hasSlot || src.hasSlot || imm.hasSlot
   | .vmovIn _ _ src => src.hasSlot
   | .vmovOut _ dst _ => dst.hasSlot
-  | .vpaddd dst src1 src2 => dst.hasSlot || src1.hasSlot || src2.hasSlot
+  | .vpaddd dst src1 src2 | .vpshufb dst src1 src2 | .vpermi2q dst src1 src2
+  | .vpermi2d dst src1 src2 => dst.hasSlot || src1.hasSlot || src2.hasSlot
+  | .vshufps dst src1 src2 imm | .vinserti64x4 dst src1 src2 imm =>
+    dst.hasSlot || src1.hasSlot || src2.hasSlot || imm.hasSlot
   | .vpternlogd dst src2 src3 imm =>
     dst.hasSlot || src2.hasSlot || src3.hasSlot || imm.hasSlot
   | .vmovq _ _ | .vzeroupper => false
