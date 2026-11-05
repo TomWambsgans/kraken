@@ -242,6 +242,16 @@ inductive Operation (w : Width)
   -- Flag control
   | cld
   | std
+  | tzcnt (_ : Reg w) (src : RegOrMem w)
+  | lzcnt (_ : Reg w) (src : RegOrMem w)
+  | bsr (_ : Reg w) (src : RegOrMem w)
+  | popcnt (_ : Reg w) (src : RegOrMem w)
+  | btc (_ : Dst w) (src : Operand w)
+  | xchg (_ : Dst w) (src : Reg w)
+  | rorx (_ : Reg w) (src : RegOrMem w) (imm : ConstExpr)
+  | shlx (_ : Reg w) (src : RegOrMem w) (cnt : Reg w)
+  | shrx (_ : Reg w) (src : RegOrMem w) (cnt : Reg w)
+  | sarx (_ : Reg w) (src : RegOrMem w) (cnt : Reg w)
   -- Control flow
   | jcc (cc : CondCode) (target : Label)
   | jmp (target : RelRegOrMem)
@@ -259,6 +269,7 @@ inductive AvxOperation (w : AvxWidth)
   | movups (_ : AvxDst w) (src : AvxRegOrMem w)
   | vmovups (_ : AvxDst w) (src : AvxRegOrMem w)
   | movaps (_ : AvxDst w) (src : AvxRegOrMem w)
+  | vmovaps (_ : AvxDst w) (src : AvxRegOrMem w)
   | subps (_ : AvxDst w) (src : AvxRegOrMem w)
   | addps (_ : AvxDst w) (src : AvxRegOrMem w)
   -- SSE2, SSSE3, and SSE4.1 integer operations
@@ -348,6 +359,11 @@ def Operation.hasSlot {w} : Operation w → Bool
   | .pop dst | .inc dst | .dec dst | .neg dst | .not dst | .mul dst | .div dst | .imul1 dst =>
     dst.hasSlot
   | .setcc _ dst => dst.hasSlot
+  | .tzcnt _ src | .lzcnt _ src | .bsr _ src | .popcnt _ src | .shlx _ src _ | .shrx _ src _
+  | .sarx _ src _ => src.hasSlot
+  | .rorx _ src imm => src.hasSlot || imm.hasSlot
+  | .btc dst src => dst.hasSlot || src.hasSlot
+  | .xchg dst _ => dst.hasSlot
   | .cmovcc _ _ src | .adcx _ src | .adox _ src | .mulx _ _ src => src.hasSlot
   | .lea _ src => src.disp.hasSlot
   | .imul dst src1 src2 => dst.any RegOrMem.hasSlot || src1.hasSlot || src2.hasSlot
@@ -367,7 +383,8 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .movups dst src | .vmovups dst src | .movaps dst src | .subps dst src | .addps dst src
   | .movdqu dst src | .movdqa dst src | .paddd dst src | .pshufb dst src | .vmovdqu dst src
   | .sha256rnds2 dst src | .sha256msg1 dst src | .sha256msg2 dst src
-  | .vmovdqu32 dst src | .vmovdqa32 dst src | .vmovdqa dst src => dst.hasSlot || src.hasSlot
+  | .vmovdqu32 dst src | .vmovdqa32 dst src | .vmovdqa dst src | .vmovaps dst src =>
+    dst.hasSlot || src.hasSlot
   | .pshufd dst src imm | .palignr dst src imm | .pblendw dst src imm
   | .vprord dst src imm | .vpsrld dst src imm | .vpslld dst src imm =>
     dst.hasSlot || src.hasSlot || imm.hasSlot
