@@ -586,6 +586,23 @@ info: ⸨prog|
 variable [Kraken.Layout Instr ConstExpr] in
 #check ⸨dir 1 | addq $1, %rax ⸩
 
+run_meta do
+  assert! ← [⸨prog|
+  tzcnt %rax, %rbx
+  lzcnt %rax, %rcx
+  bsr %eax, %ecx
+  popcnt %rax, %rbx
+  btcq $3, %rax
+  xchgq %rax, (%rsp)
+  rorx $7, %rax, %rbx
+  shlx %rcx, (%rsp), %rax
+  shrx %ecx, %eax, %edx
+  sarx %rcx, %rax, %rbx
+  vmovaps %ymm0, %ymm1
+⸩].allM agreesWithCombinatorParser
+
+#guard ⸨instr| xchgq (%rsp), %rax ⸩ = ⸨instr| xchgq %rax, (%rsp) ⸩
+
 end syntax_cat_and_include
 
 section antiquotations

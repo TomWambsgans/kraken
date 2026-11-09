@@ -576,13 +576,18 @@ def elabBinOp : String → TermElabM Expr
   | "or"             => pure (mkConst ``Operation.or)
   | "cmp"            => pure (mkConst ``Operation.cmp)
   | "test"           => pure (mkConst ``Operation.test)
+  | "btc"            => pure (mkConst ``Operation.btc)
   | stem             => throwError "invalid binary instruction mnemonic '{stem}'"
 
 /-- The `Operation` constructor for the stem of an `x64_rm_reg_op`. -/
 def elabRmRegOp : String → TermElabM Expr
   | "adcx" => pure (mkConst ``Operation.adcx)
   | "adox" => pure (mkConst ``Operation.adox)
-  | stem   => throwError "invalid carry-chain mnemonic '{stem}'"
+  | "tzcnt"  => pure (mkConst ``Operation.tzcnt)
+  | "lzcnt"  => pure (mkConst ``Operation.lzcnt)
+  | "bsr"    => pure (mkConst ``Operation.bsr)
+  | "popcnt" => pure (mkConst ``Operation.popcnt)
+  | stem   => throwError "invalid carry-chain or bit-scan mnemonic '{stem}'"
 
 /-- The `Operation` constructor for the stem of an `x64_unary_op`. -/
 def elabUnaryOp : String → TermElabM Expr
@@ -619,9 +624,17 @@ def elabAvxOp (stx : TSyntax `x64_avx_op) : TermElabM Expr := withRef stx do
     | "movu",  "ps" => pure (mkConst ``AvxOperation.movups)
     | "vmovu", "ps" => pure (mkConst ``AvxOperation.vmovups)
     | "mova",  "ps" => pure (mkConst ``AvxOperation.movaps)
+    | "vmova", "ps" => pure (mkConst ``AvxOperation.vmovaps)
     | "add",   "ps" => pure (mkConst ``AvxOperation.addps)
     | "sub",   "ps" => pure (mkConst ``AvxOperation.subps)
     | _, _          => throwError "invalid AVX mnemonic"
+
+/-- The `Operation` constructor for the stem of an `x64_bmi2_shift_op`. -/
+def elabBmi2ShiftOp : String → TermElabM Expr
+  | "shlx" => pure (mkConst ``Operation.shlx)
+  | "shrx" => pure (mkConst ``Operation.shrx)
+  | "sarx" => pure (mkConst ``Operation.sarx)
+  | stem   => throwError "invalid BMI2 shift mnemonic '{stem}'"
 
 /-- The `AvxOperation` constructor of an `x64_avx_imm_op`. -/
 def elabAvxImmOp (stx : TSyntax `x64_avx_imm_op) : TermElabM Expr := withRef stx do
@@ -857,6 +870,35 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       mkAppWidth (mkConst ``AvxOperation.vmovIn) #[toExpr n, dst, src]
   | `(x64_instr| vzeroupper) =>
     pure (toExpr (Instr.avx .W64 .W128 .vzeroupper))
+  | `(x64_instr| $op:x64_xchg_op $op1:x64_operand, $op2:x64_operand) =>
+    let (_, width?) ← splitWidthSuffixed op
+    mkRegularInstr (width? := width?) do
+      let mk := mkConst ``Operation.xchg
+      if let `(x64_operand| $r:x64_reg) := op1 then
+        let src ← elabReg r
+        let dst ← elabRegOrMemOperand op2
+        mkAppWidth mk #[dst, src]
+      else if let `(x64_operand| $r:x64_reg) := op2 then
+        let dst ← elabRegOrMemOperand op1
+        let src ← elabReg r
+        mkAppWidth mk #[dst, src]
+      else throwError "expected at least one register operand for xchg"
+  | `(x64_instr| $op:x64_rorx_op $imm:x64_imm, $src:x64_operand, $dst:x64_reg) =>
+    let (_, width?) ← splitWidthSuffixed op
+    let imm ← elabImm imm
+    mkRegularInstr (width? := width?) do
+      let mk := mkConst ``Operation.rorx
+      let src ← elabRegOrMemOperand src
+      let dst ← elabReg dst
+      mkAppWidth mk #[dst, src, imm]
+  | `(x64_instr| $op:x64_bmi2_shift_op $cnt:x64_reg, $src:x64_operand, $dst:x64_reg) =>
+    let (stem, width?) ← splitWidthSuffixed op
+    mkRegularInstr (width? := width?) do
+      let mk ← elabBmi2ShiftOp stem
+      let cnt ← elabReg cnt
+      let src ← elabRegOrMemOperand src
+      let dst ← elabReg dst
+      mkAppWidth mk #[dst, src, cnt]
   | `(x64_instr| $op:x64_shift_op $dst:x64_operand) =>
     let (stem, width?) ← splitWidthSuffixed op
     mkRegularInstr (width? := width?) do
