@@ -220,6 +220,7 @@ inductive Operation (w : Width)
   -- syntax level `imul` instruction, where imul1 is the 1-operand case
   | imul1 (src : RegOrMem w)
   | imul (_ : Option (Dst w)) (src1 : RegOrMem w) (src2 : Operand w)
+  | div  (src : RegOrMem w)
   -- Bitwise
   | test (a : RegOrMem w) (b : Operand w)
   | and  (_ : Dst w) (src : Operand w)
@@ -325,7 +326,7 @@ def Operation.hasSlot {w} : Operation w → Bool
     dst.hasSlot || src.hasSlot
   | .movsx dst src | .movzx dst src => dst.hasSlot || src.hasSlot
   | .push src => src.hasSlot
-  | .pop dst | .inc dst | .dec dst | .neg dst | .not dst | .mul dst | .imul1 dst =>
+  | .pop dst | .inc dst | .dec dst | .neg dst | .not dst | .mul dst | .div dst | .imul1 dst =>
     dst.hasSlot
   | .setcc _ dst => dst.hasSlot
   | .cmovcc _ _ src | .adcx _ src | .adox _ src | .mulx _ _ src => src.hasSlot
