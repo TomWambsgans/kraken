@@ -292,6 +292,13 @@ inductive AvxOperation (w : AvxWidth)
   | vpermi2q (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpermi2d (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vinserti64x4 (_ : AvxDst w) (src1 : AvxRegOrMem w) (src2 : AvxRegOrMem .W256) (imm : ConstExpr)
+  | vpslld (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  -- AVX2 operations, at 128 and 256 bits only
+  | vmovdqa (_ : AvxDst w) (src : AvxRegOrMem w)
+  | vpand (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpandn (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpor (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpxor (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
 inductive Instr
@@ -353,13 +360,15 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .movups dst src | .vmovups dst src | .movaps dst src | .subps dst src | .addps dst src
   | .movdqu dst src | .movdqa dst src | .paddd dst src | .pshufb dst src | .vmovdqu dst src
   | .sha256rnds2 dst src | .sha256msg1 dst src | .sha256msg2 dst src
-  | .vmovdqu32 dst src | .vmovdqa32 dst src => dst.hasSlot || src.hasSlot
+  | .vmovdqu32 dst src | .vmovdqa32 dst src | .vmovdqa dst src => dst.hasSlot || src.hasSlot
   | .pshufd dst src imm | .palignr dst src imm | .pblendw dst src imm
-  | .vprord dst src imm | .vpsrld dst src imm => dst.hasSlot || src.hasSlot || imm.hasSlot
+  | .vprord dst src imm | .vpsrld dst src imm | .vpslld dst src imm =>
+    dst.hasSlot || src.hasSlot || imm.hasSlot
   | .vmovIn _ _ src => src.hasSlot
   | .vmovOut _ dst _ => dst.hasSlot
   | .vpaddd dst src1 src2 | .vpshufb dst src1 src2 | .vpermi2q dst src1 src2
-  | .vpermi2d dst src1 src2 => dst.hasSlot || src1.hasSlot || src2.hasSlot
+  | .vpermi2d dst src1 src2 | .vpand dst src1 src2 | .vpandn dst src1 src2 | .vpor dst src1 src2
+  | .vpxor dst src1 src2 => dst.hasSlot || src1.hasSlot || src2.hasSlot
   | .vshufps dst src1 src2 imm | .vinserti64x4 dst src1 src2 imm =>
     dst.hasSlot || src1.hasSlot || src2.hasSlot || imm.hasSlot
   | .vpternlogd dst src2 src3 imm =>
