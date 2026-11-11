@@ -299,6 +299,13 @@ inductive AvxOperation (w : AvxWidth)
   | vpandn (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpor (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpxor (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  -- AVX2 and AVX-512 interleaves, within each 128-bit block
+  | vpunpckldq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpckhdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpcklqdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpckhqdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  -- AVX2, 256 bits only
+  | vperm2i128 (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
 inductive Instr
@@ -368,8 +375,9 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .vmovOut _ dst _ => dst.hasSlot
   | .vpaddd dst src1 src2 | .vpshufb dst src1 src2 | .vpermi2q dst src1 src2
   | .vpermi2d dst src1 src2 | .vpand dst src1 src2 | .vpandn dst src1 src2 | .vpor dst src1 src2
-  | .vpxor dst src1 src2 => dst.hasSlot || src1.hasSlot || src2.hasSlot
-  | .vshufps dst src1 src2 imm | .vinserti64x4 dst src1 src2 imm =>
+  | .vpxor dst src1 src2 | .vpunpckldq dst src1 src2 | .vpunpckhdq dst src1 src2
+  | .vpunpcklqdq dst src1 src2 | .vpunpckhqdq dst src1 src2 => dst.hasSlot || src1.hasSlot || src2.hasSlot
+  | .vshufps dst src1 src2 imm | .vinserti64x4 dst src1 src2 imm | .vperm2i128 dst src1 src2 imm =>
     dst.hasSlot || src1.hasSlot || src2.hasSlot || imm.hasSlot
   | .vpternlogd dst src2 src3 imm =>
     dst.hasSlot || src2.hasSlot || src3.hasSlot || imm.hasSlot
