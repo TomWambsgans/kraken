@@ -593,6 +593,22 @@ match o with
   | .avx r => ret (s.zmms.get r) s
   | .mem a => s.loadAvx ((a.interp s.regs p).zeroExtend _) w ret checkAlign
 
+/-- An XMM register, or `bits` bits (8 to 128) read from memory into the low end. -/
+def AvxRegOrMem.interpLow [Labels] [AddressSize]
+  (o : AvxRegOrMem .W128) (bits : Nat) (s : MachineData) (p : Std.Rco Int64)
+  (ret : BitVec 128 → MachineData → Effects) : Effects :=
+match o with
+  | .avx r => ret (s.zmms.get r) s
+  | .mem a =>
+    let addr := (a.interp s.regs p).zeroExtend 64
+    let narrow (w : Width) := s.load addr w (fun v s => ret (v.setWidth 128) s)
+    match bits with
+    | 8 => narrow .W8
+    | 16 => narrow .W16
+    | 32 => narrow .W32
+    | 64 => narrow .W64
+    | _ => s.loadAvx addr .W128 ret
+
 @[kstep]
 def MachineData.setReg (s : MachineData) {w} (r : Reg w) (v : w.type) : MachineData :=
   { s with regs := s.regs.set r v }
@@ -1359,6 +1375,42 @@ match i with
     src2.interp s p (fun b s =>
     src1.interp s p (fun a s =>
       s.setAvx dst (BitVec.clmulLanes a b ((imm.interp p).toBitVec.take 8)) p next))
+  | .vpbroadcast n dst src =>
+    src.interpLow n.bits s p (fun x s =>
+      s.setAvx dst (BitVec.ofLanes _ n.bits fun _ => x.take n.bits) p next)
+  | .vbroadcastsd dst src =>
+    src.interpLow 64 s p (fun x s => s.setAvx dst (BitVec.ofLanes _ 64 fun _ => x.take 64) p next)
+  | .vbroadcasti128 dst src | .vbroadcastf128 dst src =>
+    src.interpLow 128 s p (fun x s => s.setAvx dst (BitVec.ofLanes _ 128 fun _ => x) p next)
+  | .vpmovx signed n dst src =>
+    src.interpLow (w.bits / n.bits * 8) s p (fun x s =>
+      s.setAvx dst (BitVec.ofLanes _ n.bits fun i =>
+        if signed then (x.lane 8 i).signExtend n.bits else (x.lane 8 i).zeroExtend n.bits) p next)
+  | .vextracti128 dst src imm =>
+    src.interp s p (fun a s =>
+      s.setAvx dst (a.lane 128 ((imm.interp p).toBitVec.getLsbD 0).toNat) p next)
+  | .vinserti128 dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      let k := ((imm.interp p).toBitVec.getLsbD 0).toNat
+      s.setAvx dst (BitVec.ofLanes _ 128 fun l => if l == k then b else a.lane 128 l) p next))
+  | .vpermq dst src imm =>
+    src.interp s p (fun a s =>
+      let imm := ((imm.interp p).toBitVec.take 8).toNat
+      s.setAvx dst (BitVec.ofLanes _ 64 fun i => a.lane 64 ((imm >>> (2 * i)) % 4)) p next)
+  | .vpermd dst src1 src2 =>
+    src2.interp s p (fun t s =>
+    src1.interp s p (fun idx s =>
+      s.setAvx dst (BitVec.ofLanes _ 32 fun i => t.lane 32 ((idx.lane 32 i).toNat % 8)) p next))
+  | .vpextrq dst src imm =>
+    s.set dst ((s.zmms.get src).lane 64 ((imm.interp p).toBitVec.getLsbD 0).toNat) p next
+  -- ZF reports `src1 & src2` zero and CF `~src1 & src2` zero; the other flags are cleared.
+  | .vptest src1 src2 =>
+    src2.interp s p (fun b s =>
+      let a := s.zmms.get src1
+      let status : StatusFlags :=
+        { cf := (~~~a &&& b) == 0, zf := (a &&& b) == 0, pf := false, af := false, sf := false, of := false }
+      next { s with status })
   -- `src2` holds the matrices, `src1` the bytes they map.
   | .vgf2p8affineqb dst src1 src2 imm =>
     src2.interp s p (fun m s =>

@@ -344,6 +344,20 @@ inductive AvxOperation (w : AvxWidth)
   -- Carry-less multiplication (VPCLMULQDQ) and the GF(2) affine map of each byte (GFNI)
   | vpclmulqdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
   | vgf2p8affineqb (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
+  -- Broadcasts and widening moves: the source is an XMM register or a memory operand of the bits read
+  | vpbroadcast (n : Width) (_ : AvxDst w) (src : AvxRegOrMem .W128)
+  | vbroadcastsd (_ : AvxDst w) (src : AvxRegOrMem .W128)
+  | vbroadcasti128 (_ : AvxDst w) (src : AvxRegOrMem .W128)
+  | vbroadcastf128 (_ : AvxDst w) (src : AvxRegOrMem .W128)
+  -- Each byte sign- or zero-extended to `n` bits (`vpmovsxb*`, `vpmovzxb*`)
+  | vpmovx (signed : Bool) (n : Width) (_ : AvxDst w) (src : AvxRegOrMem .W128)
+  -- AVX2 lane moves and permutes, at 256 bits
+  | vextracti128 (_ : AvxDst .W128) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vinserti128 (_ : AvxDst w) (src1 : AvxRegOrMem w) (src2 : AvxRegOrMem .W128) (imm : ConstExpr)
+  | vpermq (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vpermd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)  -- `src1` the indices, `src2` the table
+  | vpextrq (_ : Dst .W64) (src : AvxReg w) (imm : ConstExpr)
+  | vptest (src1 : AvxReg w) (src2 : AvxRegOrMem w)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
 inductive Instr
@@ -425,15 +439,23 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .vpxor dst src1 src2 | .vpunpckldq dst src1 src2 | .vpunpckhdq dst src1 src2
   | .vpunpcklqdq dst src1 src2 | .vpunpckhqdq dst src1 src2 | .vxorps dst src1 src2
   | .vpaddq dst src1 src2 | .vpunpcklbw dst src1 src2 | .vpunpckhbw dst src1 src2
-  | .vpunpcklwd dst src1 src2 | .vpunpckhwd dst src1 src2 | .vpblendvb dst src1 src2 _ =>
+  | .vpunpcklwd dst src1 src2 | .vpunpckhwd dst src1 src2 | .vpblendvb dst src1 src2 _
+  | .vpermd dst src1 src2 =>
     dst.hasSlot || src1.hasSlot || src2.hasSlot
-  | .vpsllq dst src imm | .vpsrlq dst src imm | .vpslldq dst src imm | .vpshufd dst src imm =>
+  | .vpsllq dst src imm | .vpsrlq dst src imm | .vpslldq dst src imm | .vpshufd dst src imm
+  | .vpermq dst src imm =>
     dst.hasSlot || src.hasSlot || imm.hasSlot
   | .vshufps dst src1 src2 imm | .vinserti64x4 dst src1 src2 imm | .vperm2i128 dst src1 src2 imm
   | .vpblendw dst src1 src2 imm | .vpclmulqdq dst src1 src2 imm | .vgf2p8affineqb dst src1 src2 imm =>
     dst.hasSlot || src1.hasSlot || src2.hasSlot || imm.hasSlot
   | .vpternlogd dst src2 src3 imm =>
     dst.hasSlot || src2.hasSlot || src3.hasSlot || imm.hasSlot
+  | .vpbroadcast _ dst src | .vbroadcastsd dst src | .vbroadcasti128 dst src | .vbroadcastf128 dst src
+  | .vpmovx _ _ dst src => dst.hasSlot || src.hasSlot
+  | .vextracti128 dst src imm => dst.hasSlot || src.hasSlot || imm.hasSlot
+  | .vinserti128 dst src1 src2 imm => dst.hasSlot || src1.hasSlot || src2.hasSlot || imm.hasSlot
+  | .vpextrq dst _ imm => dst.hasSlot || imm.hasSlot
+  | .vptest _ src => src.hasSlot
   | .vmovq _ _ | .vzeroupper => false
 
 def Instr.hasSlot : Instr → Bool

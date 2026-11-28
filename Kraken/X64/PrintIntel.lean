@@ -224,6 +224,18 @@ instance {w} : ToString (Operation w) where toString op := op.toStr
 /-- The mnemonic of a move between a vector register and 32 or 64 bits elsewhere. -/
 def vmovName (n : Width) : String := if n == .W32 then "vmovd" else "vmovq"
 
+/-- An XMM register, or a memory operand of `bits` bits. -/
+def AvxRegOrMem.narrowStr (rm : AvxRegOrMem .W128) (bits : Nat) (addr_w : Width := .W64) : String :=
+  match rm with
+  | .avx r => toString r
+  | .mem a =>
+    let size := match bits with
+      | 8 => "BYTE" | 16 => "WORD" | 32 => "DWORD" | 64 => "QWORD" | _ => "XMMWORD"
+    s!"{size} PTR {a.toStr addr_w}"
+
+/-- The element suffix of a broadcast or widening move: `b`, `w`, `d` or `q`. -/
+def elementSuffix : Width → String | .W8 => "b" | .W16 => "w" | .W32 => "d" | .W64 => "q"
+
 def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String := match op with
   | .movups dst src => s!"movups {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vmovups dst src => s!"vmovups {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -288,6 +300,20 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
     s!"vpclmulqdq {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}, {imm}"
   | .vgf2p8affineqb dst a b imm =>
     s!"vgf2p8affineqb {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}, {imm}"
+  | .vpbroadcast n dst src =>
+    s!"vpbroadcast{elementSuffix n} {dst.toStr addr_w}, {src.narrowStr n.bits addr_w}"
+  | .vbroadcastsd dst src => s!"vbroadcastsd {dst.toStr addr_w}, {src.narrowStr 64 addr_w}"
+  | .vbroadcasti128 dst src => s!"vbroadcasti128 {dst.toStr addr_w}, {src.narrowStr 128 addr_w}"
+  | .vbroadcastf128 dst src => s!"vbroadcastf128 {dst.toStr addr_w}, {src.narrowStr 128 addr_w}"
+  | .vpmovx sg n dst src =>
+    s!"vpmov{if sg then "s" else "z"}xb{elementSuffix n} {dst.toStr addr_w}, {src.narrowStr (w.bits / n.bits * 8) addr_w}"
+  | .vextracti128 dst src imm => s!"vextracti128 {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
+  | .vinserti128 dst a b imm =>
+    s!"vinserti128 {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}, {imm}"
+  | .vpermq dst src imm => s!"vpermq {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
+  | .vpermd dst a b => s!"vpermd {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
+  | .vpextrq dst src imm => s!"vpextrq {dst.toStr addr_w}, {src}, {imm}"
+  | .vptest a b => s!"vptest {a}, {b.toStr addr_w}"
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
 instance : ToString Instr where

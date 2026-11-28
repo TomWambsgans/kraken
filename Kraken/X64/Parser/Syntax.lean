@@ -395,6 +395,8 @@ syntax &"vpsrlq" : x64_avx_imm_op
 syntax &"vpslldq" : x64_avx_imm_op
 /-- Shuffle packed doublewords (VEX). -/
 syntax &"vpshufd" : x64_avx_imm_op
+/-- Permute quadwords across the register, picked by the immediate. -/
+syntax &"vpermq" : x64_avx_imm_op
 
 /-- AVX 3-operand vector instruction mnemonics (`src2, src1, dst`). -/
 declare_syntax_cat x64_avx3_op (behavior := both)
@@ -434,6 +436,26 @@ syntax &"vpunpckhbw" : x64_avx3_op
 syntax &"vpunpcklwd" : x64_avx3_op
 /-- Interleave the high words of each 16-byte block. -/
 syntax &"vpunpckhwd" : x64_avx3_op
+/-- Permute doublewords across the register, by the indices of the first source. -/
+syntax &"vpermd" : x64_avx3_op
+
+/-- AVX mnemonics whose source is an XMM register or a memory operand narrower than the destination. -/
+declare_syntax_cat x64_avx_narrow_op (behavior := both)
+/-- Broadcast a byte, word, doubleword or quadword. -/
+syntax &"vpbroadcastb" : x64_avx_narrow_op
+syntax &"vpbroadcastw" : x64_avx_narrow_op
+syntax &"vpbroadcastd" : x64_avx_narrow_op
+syntax &"vpbroadcastq" : x64_avx_narrow_op
+/-- Broadcast a double-precision value. -/
+syntax &"vbroadcastsd" : x64_avx_narrow_op
+/-- Broadcast 128 bits of integers, or of floating-point values. -/
+syntax &"vbroadcasti128" : x64_avx_narrow_op
+syntax &"vbroadcastf128" : x64_avx_narrow_op
+/-- Sign- or zero-extend packed bytes to doublewords or quadwords. -/
+syntax &"vpmovsxbd" : x64_avx_narrow_op
+syntax &"vpmovsxbq" : x64_avx_narrow_op
+syntax &"vpmovzxbd" : x64_avx_narrow_op
+syntax &"vpmovzxbq" : x64_avx_narrow_op
 
 /-- AVX 3-operand vector instruction mnemonics taking an 8-bit immediate (`$imm, src2, src1, dst`). -/
 declare_syntax_cat x64_avx3_imm_op (behavior := both)
@@ -594,6 +616,11 @@ syntax withPosition(x64_movbe_op ppSpace lineEq x64_operand ", " lineEq x64_oper
 syntax withPosition(x64_rmw_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(&"lock" ppSpace lineEq x64_rmw_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
 syntax &"pause" : x64_instr
+syntax withPosition(x64_avx_narrow_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(&"vextracti128" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(&"vinserti128" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(&"vpextrq" ppSpace lineEq x64_imm ", " lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
+syntax withPosition(&"vptest" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(&"vpblendvb" ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax &"ud2" : x64_instr
 syntax withPosition(x64_xchg_op ppSpace lineEq x64_operand ", " lineEq x64_operand) : x64_instr
