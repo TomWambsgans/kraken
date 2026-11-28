@@ -387,6 +387,14 @@ syntax &"vprord" : x64_avx_imm_op
 syntax &"vpsrld" : x64_avx_imm_op
 /-- Shift packed doublewords left, logically. -/
 syntax &"vpslld" : x64_avx_imm_op
+/-- Shift packed quadwords left, logically. -/
+syntax &"vpsllq" : x64_avx_imm_op
+/-- Shift packed quadwords right, logically. -/
+syntax &"vpsrlq" : x64_avx_imm_op
+/-- Shift each 16-byte block left by bytes. -/
+syntax &"vpslldq" : x64_avx_imm_op
+/-- Shuffle packed doublewords (VEX). -/
+syntax &"vpshufd" : x64_avx_imm_op
 
 /-- AVX 3-operand vector instruction mnemonics (`src2, src1, dst`). -/
 declare_syntax_cat x64_avx3_op (behavior := both)
@@ -414,6 +422,18 @@ syntax &"vpunpckhdq" : x64_avx3_op
 syntax &"vpunpcklqdq" : x64_avx3_op
 /-- Interleave the high quadwords of each 16-byte block. -/
 syntax &"vpunpckhqdq" : x64_avx3_op
+/-- Bitwise XOR of packed single-precision values. -/
+syntax &"vxorps" : x64_avx3_op
+/-- Add packed 64-bit integers. -/
+syntax &"vpaddq" : x64_avx3_op
+/-- Interleave the low bytes of each 16-byte block. -/
+syntax &"vpunpcklbw" : x64_avx3_op
+/-- Interleave the high bytes of each 16-byte block. -/
+syntax &"vpunpckhbw" : x64_avx3_op
+/-- Interleave the low words of each 16-byte block. -/
+syntax &"vpunpcklwd" : x64_avx3_op
+/-- Interleave the high words of each 16-byte block. -/
+syntax &"vpunpckhwd" : x64_avx3_op
 
 /-- AVX 3-operand vector instruction mnemonics taking an 8-bit immediate (`$imm, src2, src1, dst`). -/
 declare_syntax_cat x64_avx3_imm_op (behavior := both)
@@ -423,6 +443,8 @@ syntax &"vpternlogd" : x64_avx3_imm_op
 syntax &"vshufps" : x64_avx3_imm_op
 /-- Pick each 128-bit half from the halves of two sources (256 bits only). -/
 syntax &"vperm2i128" : x64_avx3_imm_op
+/-- Blend packed words, picked by the immediate (VEX). -/
+syntax &"vpblendw" : x64_avx3_imm_op
 
 /-- VEX 32/64-bit transfer mnemonics (`vmovd`, `vmovq`). -/
 declare_syntax_cat x64_vmov_gp_op (behavior := both)
@@ -568,6 +590,7 @@ syntax withPosition(x64_movbe_op ppSpace lineEq x64_operand ", " lineEq x64_oper
 syntax withPosition(x64_rmw_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(&"lock" ppSpace lineEq x64_rmw_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
 syntax &"pause" : x64_instr
+syntax withPosition(&"vpblendvb" ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax &"ud2" : x64_instr
 syntax withPosition(x64_xchg_op ppSpace lineEq x64_operand ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_rorx_op ppSpace lineEq x64_imm ", " lineEq x64_operand ", " lineEq x64_reg) : x64_instr

@@ -361,6 +361,14 @@ def BitVec.unpackLanes {w : Nat} (c : Nat) (high : Bool) (a b : BitVec w) : BitV
     let k := n * (i / n) + (if high then n / 2 else 0) + i % n / 2
     if i % 2 == 0 then a.lane c k else b.lane c k
 
+/-- Each 16-byte block of `a` shifted left by `n` bytes, shifting in zeros. -/
+def BitVec.shiftBytesLeft {w : Nat} (a : BitVec w) (n : Nat) : BitVec w :=
+  BitVec.ofLanes w 8 fun i => if i % 16 ≥ n then a.lane 8 (i - n) else 0#8
+
+/-- Bytes of `b` where the top bit of the same byte of `mask` is set, and of `a` elsewhere. -/
+def BitVec.blendBytes {w : Nat} (a b mask : BitVec w) : BitVec w :=
+  BitVec.ofLanes w 8 fun i => if (mask.lane 8 i).msb then b.lane 8 i else a.lane 8 i
+
 /-- 128-bit halves picked from the halves of `a` and `b` by the nibbles of `imm`.
 
 In each nibble, bit 0 picks the high half, bit 1 picks `b` over `a`, and bit 3 zeroes the result. -/
@@ -1277,6 +1285,52 @@ match i with
     src2.interp s p (fun b s =>
     src1.interp s p (fun a s =>
       s.setAvx dst (BitVec.permute128 a b ((imm.interp p).toBitVec.take 8)) p next))
+  | .vxorps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (a ^^^ b) p next))
+  | .vpaddq dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 64 (· + ·) a b) p next))
+  | .vpsllq dst src imm =>
+    src.interp s p (fun a s =>
+      let count := ((imm.interp p).toBitVec.take 8).toNat
+      s.setAvx dst (a.mapLanes 64 (fun x => if count < 64 then x <<< count else 0#64)) p next)
+  | .vpsrlq dst src imm =>
+    src.interp s p (fun a s =>
+      let count := ((imm.interp p).toBitVec.take 8).toNat
+      s.setAvx dst (a.mapLanes 64 (fun x => if count < 64 then x >>> count else 0#64)) p next)
+  | .vpslldq dst src imm =>
+    src.interp s p (fun a s =>
+      s.setAvx dst (a.shiftBytesLeft ((imm.interp p).toBitVec.take 8).toNat) p next)
+  | .vpshufd dst src imm =>
+    src.interp s p (fun a s =>
+      s.setAvx dst (a.shuffleDwords ((imm.interp p).toBitVec.take 8)) p next)
+  | .vpblendw dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (a.blendWords b ((imm.interp p).toBitVec.take 8)) p next))
+  | .vpblendvb dst src1 src2 mask =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (a.blendBytes b (s.zmms.get mask)) p next))
+  | .vpunpcklbw dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.unpackLanes 8 false a b) p next))
+  | .vpunpckhbw dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.unpackLanes 8 true a b) p next))
+  | .vpunpcklwd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.unpackLanes 16 false a b) p next))
+  | .vpunpckhwd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.unpackLanes 16 true a b) p next))
 
 @[kstep]
 def Instr.interp [Labels]

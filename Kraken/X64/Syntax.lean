@@ -328,6 +328,19 @@ inductive AvxOperation (w : AvxWidth)
   | vpunpckhqdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   -- AVX2, 256 bits only
   | vperm2i128 (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
+  -- VEX integer and bitwise operations, the sources in Intel order
+  | vxorps (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpaddq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpsllq (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vpsrlq (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vpslldq (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vpshufd (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vpblendw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
+  | vpblendvb (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (mask : AvxReg w)
+  | vpunpcklbw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpckhbw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpcklwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpckhwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
 inductive Instr
@@ -407,8 +420,14 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .vpaddd dst src1 src2 | .vpshufb dst src1 src2 | .vpermi2q dst src1 src2
   | .vpermi2d dst src1 src2 | .vpand dst src1 src2 | .vpandn dst src1 src2 | .vpor dst src1 src2
   | .vpxor dst src1 src2 | .vpunpckldq dst src1 src2 | .vpunpckhdq dst src1 src2
-  | .vpunpcklqdq dst src1 src2 | .vpunpckhqdq dst src1 src2 => dst.hasSlot || src1.hasSlot || src2.hasSlot
-  | .vshufps dst src1 src2 imm | .vinserti64x4 dst src1 src2 imm | .vperm2i128 dst src1 src2 imm =>
+  | .vpunpcklqdq dst src1 src2 | .vpunpckhqdq dst src1 src2 | .vxorps dst src1 src2
+  | .vpaddq dst src1 src2 | .vpunpcklbw dst src1 src2 | .vpunpckhbw dst src1 src2
+  | .vpunpcklwd dst src1 src2 | .vpunpckhwd dst src1 src2 | .vpblendvb dst src1 src2 _ =>
+    dst.hasSlot || src1.hasSlot || src2.hasSlot
+  | .vpsllq dst src imm | .vpsrlq dst src imm | .vpslldq dst src imm | .vpshufd dst src imm =>
+    dst.hasSlot || src.hasSlot || imm.hasSlot
+  | .vshufps dst src1 src2 imm | .vinserti64x4 dst src1 src2 imm | .vperm2i128 dst src1 src2 imm
+  | .vpblendw dst src1 src2 imm =>
     dst.hasSlot || src1.hasSlot || src2.hasSlot || imm.hasSlot
   | .vpternlogd dst src2 src3 imm =>
     dst.hasSlot || src2.hasSlot || src3.hasSlot || imm.hasSlot

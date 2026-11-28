@@ -200,6 +200,18 @@ def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   | .vpunpcklqdq d a b => s!"vpunpcklqdq {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
   | .vpunpckhqdq d a b => s!"vpunpckhqdq {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
   | .vperm2i128 d a b i => s!"vperm2i128 ${const i}, {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vxorps d a b => s!"vxorps {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vpaddq d a b => s!"vpaddq {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vpsllq d x i => s!"vpsllq ${const i}, {avxRm aw x}, {avxRm aw d}"
+  | .vpsrlq d x i => s!"vpsrlq ${const i}, {avxRm aw x}, {avxRm aw d}"
+  | .vpslldq d x i => s!"vpslldq ${const i}, {avxRm aw x}, {avxRm aw d}"
+  | .vpshufd d x i => s!"vpshufd ${const i}, {avxRm aw x}, {avxRm aw d}"
+  | .vpblendw d a b i => s!"vpblendw ${const i}, {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vpblendvb d a b m => s!"vpblendvb {avxReg m}, {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vpunpcklbw d a b => s!"vpunpcklbw {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vpunpckhbw d a b => s!"vpunpckhbw {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vpunpcklwd d a b => s!"vpunpcklwd {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vpunpckhwd d a b => s!"vpunpckhwd {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
 
 def instr : Instr → String
   | .regular aw _ op => operation aw op
