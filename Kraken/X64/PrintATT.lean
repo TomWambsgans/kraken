@@ -212,6 +212,9 @@ def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   | .vpunpckhbw d a b => s!"vpunpckhbw {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
   | .vpunpcklwd d a b => s!"vpunpcklwd {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
   | .vpunpckhwd d a b => s!"vpunpckhwd {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vpclmulqdq d a b i => s!"vpclmulqdq ${const i}, {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
+  | .vgf2p8affineqb d a b i =>
+    s!"vgf2p8affineqb ${const i}, {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
 
 def instr : Instr → String
   | .regular aw _ op => operation aw op

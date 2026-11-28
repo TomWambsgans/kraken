@@ -445,6 +445,10 @@ syntax &"vshufps" : x64_avx3_imm_op
 syntax &"vperm2i128" : x64_avx3_imm_op
 /-- Blend packed words, picked by the immediate (VEX). -/
 syntax &"vpblendw" : x64_avx3_imm_op
+/-- Carry-less multiplication of a quadword of each source, in each 128-bit block. -/
+syntax &"vpclmulqdq" : x64_avx3_imm_op
+/-- The GF(2) affine map of each byte, by the matrix in its quadword of the other source. -/
+syntax &"vgf2p8affineqb" : x64_avx3_imm_op
 
 /-- VEX 32/64-bit transfer mnemonics (`vmovd`, `vmovq`). -/
 declare_syntax_cat x64_vmov_gp_op (behavior := both)

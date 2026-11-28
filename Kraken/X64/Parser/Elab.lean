@@ -683,6 +683,8 @@ def elabAvx3ImmOp (stx : TSyntax `x64_avx3_imm_op) : TermElabM Expr := withRef s
   | `(x64_avx3_imm_op| vshufps)    => pure (mkConst ``AvxOperation.vshufps)
   | `(x64_avx3_imm_op| vperm2i128) => pure (mkConst ``AvxOperation.vperm2i128)
   | `(x64_avx3_imm_op| vpblendw)   => pure (mkConst ``AvxOperation.vpblendw)
+  | `(x64_avx3_imm_op| vpclmulqdq) => pure (mkConst ``AvxOperation.vpclmulqdq)
+  | `(x64_avx3_imm_op| vgf2p8affineqb) => pure (mkConst ``AvxOperation.vgf2p8affineqb)
   | _                              => throwError "invalid AVX 3-operand immediate mnemonic"
 
 /-- The scalar transfer width of `vmovd` (`.W32`) or `vmovq` (`.W64`). -/

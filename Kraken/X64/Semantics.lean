@@ -369,6 +369,30 @@ def BitVec.shiftBytesLeft {w : Nat} (a : BitVec w) (n : Nat) : BitVec w :=
 def BitVec.blendBytes {w : Nat} (a b mask : BitVec w) : BitVec w :=
   BitVec.ofLanes w 8 fun i => if (mask.lane 8 i).msb then b.lane 8 i else a.lane 8 i
 
+/-- The carry-less product of `a` and `b`: the product of the polynomials over GF(2) their bits are
+the coefficients of. -/
+def BitVec.clmul (a b : BitVec 64) : BitVec 128 :=
+  (List.range 64).foldl (fun acc i => if b.getLsbD i then acc ^^^ (a.setWidth 128 <<< i) else acc) 0#128
+
+/-- In each 128-bit block, the carry-less product of a quadword of `a` and one of `b`: bit 0 of `imm`
+picks the high quadword of `a`, bit 4 that of `b`. -/
+def BitVec.clmulLanes {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
+  BitVec.ofLanes w 128 fun l =>
+    BitVec.clmul (a.lane 64 (2 * l + (imm.getLsbD 0).toNat)) (b.lane 64 (2 * l + (imm.getLsbD 4).toNat))
+
+/-- The parity of the bits of `x`. -/
+def BitVec.parity {w : Nat} (x : BitVec w) : Bool :=
+  (List.range w).foldl (fun p i => p ^^ x.getLsbD i) false
+
+/-- Each byte `x` of `xs` mapped to `A x + c` over GF(2), where `A` is the 8x8 bit matrix in the
+quadword of `ms` holding the same position: bit `i` of the image is the parity of `x` masked by byte
+`7 - i` of that quadword, plus bit `i` of `c`. -/
+def BitVec.gf2p8affine {w : Nat} (xs ms : BitVec w) (c : BitVec 8) : BitVec w :=
+  BitVec.ofLanes w 8 fun j =>
+    let x := xs.lane 8 j
+    let m := ms.lane 64 (j / 8)
+    BitVec.ofLanes 8 1 fun i => BitVec.ofBool ((m.lane 8 (7 - i) &&& x).parity ^^ c.getLsbD i)
+
 /-- 128-bit halves picked from the halves of `a` and `b` by the nibbles of `imm`.
 
 In each nibble, bit 0 picks the high half, bit 1 picks `b` over `a`, and bit 3 zeroes the result. -/
@@ -1331,6 +1355,15 @@ match i with
     src2.interp s p (fun b s =>
     src1.interp s p (fun a s =>
       s.setAvx dst (BitVec.unpackLanes 16 true a b) p next))
+  | .vpclmulqdq dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.clmulLanes a b ((imm.interp p).toBitVec.take 8)) p next))
+  -- `src2` holds the matrices, `src1` the bytes they map.
+  | .vgf2p8affineqb dst src1 src2 imm =>
+    src2.interp s p (fun m s =>
+    src1.interp s p (fun x s =>
+      s.setAvx dst (BitVec.gf2p8affine x m ((imm.interp p).toBitVec.take 8)) p next))
 
 @[kstep]
 def Instr.interp [Labels]

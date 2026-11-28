@@ -341,6 +341,9 @@ inductive AvxOperation (w : AvxWidth)
   | vpunpckhbw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpunpcklwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpunpckhwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  -- Carry-less multiplication (VPCLMULQDQ) and the GF(2) affine map of each byte (GFNI)
+  | vpclmulqdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
+  | vgf2p8affineqb (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
 inductive Instr
@@ -427,7 +430,7 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .vpsllq dst src imm | .vpsrlq dst src imm | .vpslldq dst src imm | .vpshufd dst src imm =>
     dst.hasSlot || src.hasSlot || imm.hasSlot
   | .vshufps dst src1 src2 imm | .vinserti64x4 dst src1 src2 imm | .vperm2i128 dst src1 src2 imm
-  | .vpblendw dst src1 src2 imm =>
+  | .vpblendw dst src1 src2 imm | .vpclmulqdq dst src1 src2 imm | .vgf2p8affineqb dst src1 src2 imm =>
     dst.hasSlot || src1.hasSlot || src2.hasSlot || imm.hasSlot
   | .vpternlogd dst src2 src3 imm =>
     dst.hasSlot || src2.hasSlot || src3.hasSlot || imm.hasSlot
