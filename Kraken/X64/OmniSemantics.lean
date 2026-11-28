@@ -15,6 +15,7 @@ public import Kraken.X64.Semantics
   | .unimplemented _ => False
   | .gp_unaligned .. => False
   | .divide_error => False
+  | .invalid_opcode => False
   | .nonmem_load .. => False
   | .nonmem_store .. => False
   | @Effects.undefined α _ cont => ∀ v: α, (cont v).All post

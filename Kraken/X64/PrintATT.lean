@@ -72,6 +72,8 @@ def target (aw : Width) : RelRegOrMem → String
   | .reg r => "*" ++ reg r
   | .mem a => "*" ++ addr aw a
 
+def lockPrefix (lock : Bool) : String := if lock then "lock " else ""
+
 def operation {w} (aw : Width) (op : Operation w) : String :=
   let s := suffix w
   let one (mn a : String) := s!"{mn}{s} {a}"
@@ -135,6 +137,14 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
   | .shlx d x c => s!"shlx {reg c}, {rm aw x}, {reg d}"
   | .shrx d x c => s!"shrx {reg c}, {rm aw x}, {reg d}"
   | .sarx d x c => s!"sarx {reg c}, {rm aw x}, {reg d}"
+  | .andn d a b => s!"andn {rm aw b}, {reg a}, {reg d}"
+  | .blsr d x => s!"blsr {rm aw x}, {reg d}"
+  | .bzhi d x n => s!"bzhi {reg n}, {rm aw x}, {reg d}"
+  | .movbe d x => s!"movbe {rm aw x}, {rm aw d}"
+  | .cmpxchg l d x => s!"{lockPrefix l}cmpxchg {reg x}, {rm aw d}"
+  | .xadd l d x => s!"{lockPrefix l}xadd {reg x}, {rm aw d}"
+  | .pause => "pause"
+  | .ud2 => "ud2"
   | .jcc cc l => s!"j{cc} {l}"
   | .jmp t => s!"jmp {target aw t}"
   | .call t => s!"call {target aw t}"

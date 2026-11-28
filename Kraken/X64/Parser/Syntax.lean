@@ -284,6 +284,8 @@ syntax_affixed (suffixes := wlq) "lzcnt" : x64_rm_reg_op
 syntax_affixed (suffixes := wlq) "bsr" : x64_rm_reg_op
 /-- Return the number of bits set to 1 (population count). -/
 syntax_affixed (suffixes := wlq) "popcnt" : x64_rm_reg_op
+/-- Reset the lowest set bit (BMI1). -/
+syntax_affixed (suffixes := lq) "blsr" : x64_rm_reg_op
 
 /-- Conditional move (`cmov<cc>{w,l,q}`) mnemonics taking `(src : RegOrMem, dst : Reg)`. -/
 declare_syntax_cat x64_cmov_op (behavior := both)
@@ -447,6 +449,25 @@ syntax_affixed (suffixes := lq) "shlx" : x64_bmi2_shift_op
 syntax_affixed (suffixes := lq) "shrx" : x64_bmi2_shift_op
 /-- Shift arithmetic right without affecting flags. -/
 syntax_affixed (suffixes := lq) "sarx" : x64_bmi2_shift_op
+/-- Zero the bits from an index up (BMI2). -/
+syntax_affixed (suffixes := lq) "bzhi" : x64_bmi2_shift_op
+
+/-- BMI1 and-not (`andn*`) mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_andn_op (behavior := both)
+/-- Bitwise AND of the complement of the first source with the second. -/
+syntax_affixed (suffixes := lq) "andn" : x64_andn_op
+
+/-- Move with the bytes reversed (`movbe*`) mnemonics. -/
+declare_syntax_cat x64_movbe_op (behavior := both)
+/-- Move with the bytes reversed, to or from memory. -/
+syntax_affixed (suffixes := wlq) "movbe" : x64_movbe_op
+
+/-- Read-modify-write mnemonics taking a source register and a destination (`cmpxchg*`, `xadd*`). -/
+declare_syntax_cat x64_rmw_op (behavior := both)
+/-- Compare the accumulator with the destination, and exchange. -/
+syntax_affixed (suffixes := bwlq) "cmpxchg" : x64_rmw_op
+/-- Exchange and add. -/
+syntax_affixed (suffixes := bwlq) "xadd" : x64_rmw_op
 
 /-- Shift and rotate mnemonics (1- or 2-operand forms). -/
 declare_syntax_cat x64_shift_op (behavior := both)
@@ -542,6 +563,12 @@ syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg 
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr
 syntax &"vzeroupper" : x64_instr
+syntax withPosition(x64_andn_op ppSpace lineEq x64_operand ", " lineEq x64_reg ", " lineEq x64_reg) : x64_instr
+syntax withPosition(x64_movbe_op ppSpace lineEq x64_operand ", " lineEq x64_operand) : x64_instr
+syntax withPosition(x64_rmw_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
+syntax withPosition(&"lock" ppSpace lineEq x64_rmw_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
+syntax &"pause" : x64_instr
+syntax &"ud2" : x64_instr
 syntax withPosition(x64_xchg_op ppSpace lineEq x64_operand ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_rorx_op ppSpace lineEq x64_imm ", " lineEq x64_operand ", " lineEq x64_reg) : x64_instr
 syntax withPosition(x64_bmi2_shift_op ppSpace lineEq x64_reg ", " lineEq x64_operand ", " lineEq x64_reg) : x64_instr

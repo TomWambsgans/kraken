@@ -336,3 +336,11 @@ private def at0x1010 {w} : AvxRegOrMem w := .mem { base := none, idx := none, di
 #guard match runAvx (w := .W256) (.vmovdqu (.avx (.ymm .mm0)) at0x1010) with
   | .require_read_access .. => true
   | _ => false
+
+/-! `ud2` raises #UD. -/
+
+#guard match (let : Labels := ⟨fun _ => 0, fun _ => 0⟩; let : AddressSize := ⟨.W64⟩
+    (Operation.ud2 : Operation .W64).interp ⟨0, 1⟩ s (fun s => .done ⟨s, 1⟩)
+      (fun _ _ => .unimplemented "jump")) with
+  | .invalid_opcode => true
+  | _ => false

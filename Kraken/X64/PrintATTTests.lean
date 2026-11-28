@@ -69,6 +69,11 @@ def corpus : List String := [
   "cld", "std",
   "tzcnt %rax, %rbx", "tzcntl (%rsp), %eax", "lzcnt %rcx, %rdx", "bsr %eax, %ecx",
   "popcnt %rax, %rbx", "btcq $3, %rax", "btcl %eax, (%rsp)", "xchgq %rax, (%rsp)",
+  "andn %rax, %rbx, %rcx", "andnq (%rsp), %rbx, %rcx", "andnl %eax, %ebx, %ecx",
+  "blsr %rax, %rbx", "blsrl (%rsp), %eax", "bzhi %rcx, %rax, %rbx", "bzhiq %rcx, (%rsp), %rbx",
+  "movbe (%rsp), %eax", "movbeq %rax, 8(%rsp)", "movbew (%rsp), %ax",
+  "cmpxchg %ecx, (%rbx)", "lock cmpxchgq %rcx, 8(%rsp)", "cmpxchg %rcx, %rdx", "lock xadd %rsi, 64(%r14)",
+  "pause", "ud2",
   "rorx $7, %rax, %rbx", "shlx %rcx, (%rsp), %rax", "shrx %ecx, %eax, %edx", "sarx %rcx, %rax, %rbx",
   -- control flow
   "foo:\n  jmp foo", "je foo", "jne .L1", "jb foo", "jae foo", "ja foo", "jbe foo",

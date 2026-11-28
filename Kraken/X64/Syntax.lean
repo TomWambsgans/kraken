@@ -252,6 +252,17 @@ inductive Operation (w : Width)
   | shlx (_ : Reg w) (src : RegOrMem w) (cnt : Reg w)
   | shrx (_ : Reg w) (src : RegOrMem w) (cnt : Reg w)
   | sarx (_ : Reg w) (src : RegOrMem w) (cnt : Reg w)
+  -- BMI1 and BMI2
+  | andn (_ : Reg w) (src1 : Reg w) (src2 : RegOrMem w)
+  | blsr (_ : Reg w) (src : RegOrMem w)
+  | bzhi (_ : Reg w) (src : RegOrMem w) (index : Reg w)
+  -- Move with the bytes reversed; one operand is in memory
+  | movbe (_ : RegOrMem w) (src : RegOrMem w)
+  -- Read-modify-write of a destination and a register; `lock` changes nothing for one thread
+  | cmpxchg (lock : Bool) (_ : Dst w) (src : Reg w)
+  | xadd (lock : Bool) (_ : Dst w) (src : Reg w)
+  | pause
+  | ud2
   -- Control flow
   | jcc (cc : CondCode) (target : Label)
   | jmp (target : RelRegOrMem)
@@ -363,7 +374,9 @@ def Operation.hasSlot {w} : Operation w → Bool
   | .sarx _ src _ => src.hasSlot
   | .rorx _ src imm => src.hasSlot || imm.hasSlot
   | .btc dst src => dst.hasSlot || src.hasSlot
-  | .xchg dst _ => dst.hasSlot
+  | .xchg dst _ | .cmpxchg _ dst _ | .xadd _ dst _ => dst.hasSlot
+  | .andn _ _ src | .blsr _ src | .bzhi _ src _ => src.hasSlot
+  | .movbe dst src => dst.hasSlot || src.hasSlot
   | .cmovcc _ _ src | .adcx _ src | .adox _ src | .mulx _ _ src => src.hasSlot
   | .lea _ src => src.disp.hasSlot
   | .imul dst src1 src2 => dst.any RegOrMem.hasSlot || src1.hasSlot || src2.hasSlot
@@ -372,7 +385,8 @@ def Operation.hasSlot {w} : Operation w → Bool
   | .shld dst _ count | .shrd dst _ count => dst.hasSlot || count.hasSlot
   | .bt _ offset | .bts _ offset => offset.hasSlot
   | .jmp target | .call target => target.hasSlot
-  | .movs _ | .stos _ | .bswap _ | .cld | .std | .jcc _ _ | .ret | .nop _ | .nopalign _ _ =>
+  | .movs _ | .stos _ | .bswap _ | .cld | .std | .pause | .ud2 | .jcc _ _ | .ret | .nop _
+  | .nopalign _ _ =>
     false
 
 def AvxRegOrMem.hasSlot {w} : AvxRegOrMem w → Bool

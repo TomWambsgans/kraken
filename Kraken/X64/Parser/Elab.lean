@@ -587,6 +587,7 @@ def elabRmRegOp : String → TermElabM Expr
   | "lzcnt"  => pure (mkConst ``Operation.lzcnt)
   | "bsr"    => pure (mkConst ``Operation.bsr)
   | "popcnt" => pure (mkConst ``Operation.popcnt)
+  | "blsr"   => pure (mkConst ``Operation.blsr)
   | stem   => throwError "invalid carry-chain or bit-scan mnemonic '{stem}'"
 
 /-- The `Operation` constructor for the stem of an `x64_unary_op`. -/
@@ -634,6 +635,7 @@ def elabBmi2ShiftOp : String → TermElabM Expr
   | "shlx" => pure (mkConst ``Operation.shlx)
   | "shrx" => pure (mkConst ``Operation.shrx)
   | "sarx" => pure (mkConst ``Operation.sarx)
+  | "bzhi" => pure (mkConst ``Operation.bzhi)
   | stem   => throwError "invalid BMI2 shift mnemonic '{stem}'"
 
 /-- The `AvxOperation` constructor of an `x64_avx_imm_op`. -/
@@ -699,6 +701,19 @@ def elabShdOp : String → TermElabM Expr
 -- ============================================================================
 -- Instruction Elaboration
 -- ============================================================================
+
+/-- Elaborate `cmpxchg` or `xadd`, with or without `lock`. -/
+def elabRmw (lock : Bool) (op : TSyntax `x64_rmw_op) (src : TSyntax `x64_reg) (dst : TSyntax `x64_operand) :
+    TermElabM Expr := do
+  let (stem, width?) ← splitWidthSuffixed op
+  let mk ← match stem with
+    | "cmpxchg" => pure (mkConst ``Operation.cmpxchg)
+    | "xadd" => pure (mkConst ``Operation.xadd)
+    | _ => throwErrorAt op "invalid read-modify-write mnemonic '{stem}'"
+  mkRegularInstr (width? := width?) do
+    let src ← elabReg src
+    let dst ← elabRegOrMemOperand dst
+    mkAppWidth mk #[toExpr lock, dst, src]
 
 /-- Elaborate an `x64_instr` syntax node into a `Lean.Expr` of type `Instr`. Each arm extracts any
     mnemonic stem and width suffix upfront (passing the width to `mkRegularInstr`), so that each
@@ -868,6 +883,23 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let (src, _) ← withOperandWidth (some n) (elabRegOrMemOperand src)
       let dst ← elabAvxReg dst
       mkAppWidth (mkConst ``AvxOperation.vmovIn) #[toExpr n, dst, src]
+  | `(x64_instr| $op:x64_andn_op $src2:x64_operand, $src1:x64_reg, $dst:x64_reg) =>
+    let width? ← evalSuffixWidth? op
+    mkRegularInstr (width? := width?) do
+      let src2 ← elabRegOrMemOperand src2
+      let src1 ← elabReg src1
+      let dst ← elabReg dst
+      mkAppWidth (mkConst ``Operation.andn) #[dst, src1, src2]
+  | `(x64_instr| $op:x64_movbe_op $src:x64_operand, $dst:x64_operand) =>
+    let width? ← evalSuffixWidth? op
+    mkRegularInstr (width? := width?) do
+      let src ← elabRegOrMemOperand src
+      let dst ← elabRegOrMemOperand dst
+      mkAppWidth (mkConst ``Operation.movbe) #[dst, src]
+  | `(x64_instr| $op:x64_rmw_op $src:x64_reg, $dst:x64_operand) => elabRmw false op src dst
+  | `(x64_instr| lock $op:x64_rmw_op $src:x64_reg, $dst:x64_operand) => elabRmw true op src dst
+  | `(x64_instr| pause) => pure (toExpr (Instr.regular .W64 .W64 .pause))
+  | `(x64_instr| ud2) => pure (toExpr (Instr.regular .W64 .W64 .ud2))
   | `(x64_instr| vzeroupper) =>
     pure (toExpr (Instr.avx .W64 .W128 .vzeroupper))
   | `(x64_instr| $op:x64_xchg_op $op1:x64_operand, $op2:x64_operand) =>

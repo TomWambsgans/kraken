@@ -235,6 +235,10 @@ def BitVec.lane {w : Nat} (c i : Nat) (v : BitVec w) : BitVec c :=
 def BitVec.ofLanes (w c : Nat) (f : Nat → BitVec c) : BitVec w :=
   (List.range (w / c)).foldl (fun acc i => acc ||| ((f i).setWidth w <<< (c * i))) 0#w
 
+/-- The bytes of `x` in reverse order. -/
+def BitVec.byteSwap {w : Nat} (x : BitVec w) : BitVec w :=
+  BitVec.ofLanes w 8 fun i => x.lane 8 (w / 8 - 1 - i)
+
 /-- Bytes of `a` picked by the bytes of `m`, within each 16-byte block.
 
 An index byte with its top bit set picks zero; otherwise its low four bits pick a byte. -/
@@ -433,6 +437,7 @@ inductive Effects
   | unimplemented (msg : String)
   | gp_unaligned (addr : BitVec 64) (w : Nat)
   | divide_error -- #DE
+  | invalid_opcode -- #UD
   -- loads and stores *outside* the data memory, eg. MMIO, might still affect the data memory:
   -- for instance, MMIO reads/writes at certain device register addresses might change what
   -- data memory the process logically owns vs what memory is owned by devices
@@ -1046,6 +1051,56 @@ set_option maxHeartbeats 1000000
     let count := (s.regs.get cnt).toNat &&& (match w with | .W64 => 0x3f | _ => 0x1f)
     let v := a.sshiftRight count
     next (s.setReg dst v))
+  -- BMI1 and BMI2: OF and CF are cleared (CF reports a zero source or an index past the width), AF and PF
+  -- are undefined.
+  | .andn dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    let v := ~~~(s.regs.get src1) &&& b
+    undefined (fun af => undefined (fun pf =>
+    next { (s.setReg dst v) with
+      status := { StatusFlags.from_result v { cf := false, af, of := false } with pf } })))
+  | .blsr dst src =>
+    src.interp s p (fun a s =>
+    let v := a &&& (a - 1)
+    undefined (fun af => undefined (fun pf =>
+    next { (s.setReg dst v) with
+      status := { StatusFlags.from_result v { cf := a == 0, af, of := false } with pf } })))
+  | .bzhi dst src index =>
+    src.interp s p (fun a s =>
+    let n := ((s.regs.get index).take 8).toNat
+    let v := if n < w.bits then a &&& (((1 : w.type) <<< n) - 1) else a
+    undefined (fun af => undefined (fun pf =>
+    next { (s.setReg dst v) with
+      status := { StatusFlags.from_result v { cf := n ≥ w.bits, af, of := false } with pf } })))
+  | .movbe dst src => src.interp s p (fun a s => s.set dst a.byteSwap p next)
+  -- The flags are those of `cmp` of the accumulator with the destination. On a mismatch the
+  -- accumulator takes the destination, and a memory destination is written back unchanged.
+  | .cmpxchg _ dst src =>
+    dst.interp s p (fun d s =>
+    let acc := Reg.low .rax w
+    let a := s.regs.get acc
+    let v := a - d
+    let status := .from_result v {
+      cf := v.unsigned != a.unsigned - d.unsigned
+      af := (v.take 4).unsigned != (a.take 4).unsigned - (d.take 4).unsigned,
+      of := v.signed != a.signed - d.signed }
+    let s := { s with status }
+    if a == d then s.set dst (s.regs.get src) p next
+    else match dst with
+      | .mem _ => s.set dst d p (fun s => next (s.setReg acc d))
+      | .reg _ => next (s.setReg acc d))
+  -- The register takes the old destination, the destination the sum; the flags are those of `add`.
+  | .xadd _ dst src =>
+    dst.interp s p (fun d s =>
+    let r := s.regs.get src
+    let v := d + r
+    let status := .from_result v {
+      cf := v.unsigned != d.unsigned + r.unsigned
+      af := (v.take 4).unsigned != (d.take 4).unsigned + (r.take 4).unsigned,
+      of := v.signed != d.signed + r.signed }
+    ({ s with status }.setReg src d).set dst v p next)
+  | .pause => next s
+  | .ud2 => .invalid_opcode
   | .jcc cc l =>
     if cc.interp s.status
     then jmp (label l) s
@@ -1308,6 +1363,7 @@ where
     | .unimplemented msg => .error msg
     | .gp_unaligned addr w => .error s!"#GP: Memory op at {repr addr} did not have mandatory alignment of {w}"
     | .divide_error => .error "#DE: divide error"
+    | .invalid_opcode => .error "#UD: invalid opcode"
     | .require_read_access _ ok => handleEffects (ok ())
     | .require_write_access _ ok => handleEffects (ok ())
     | .require_exec_access _ ok => handleEffects (ok ())
