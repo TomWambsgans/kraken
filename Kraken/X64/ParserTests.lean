@@ -1151,6 +1151,37 @@ info: ⸨prog|
 
 end avx2_bitwise
 
+section avx_float_moves
+
+/--
+info: ⸨prog|
+  vinsertf128 $1, %xmm0, %ymm1, %ymm2
+  vinsertf128 $0, 16(%rsp), %ymm3, %ymm4
+  vmovlhps %xmm5, %xmm6, %xmm7
+  vmovsd 8(%rax, %rcx, 8), %xmm8⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  vinsertf128 $1, %xmm0, %ymm1, %ymm2
+  vinsertf128 $0, 16(%rsp), %ymm3, %ymm4
+  vmovlhps %xmm5, %xmm6, %xmm7
+  vmovsd 8(%rax,%rcx,8), %xmm8
+⸩
+
+/-- error: vmovlhps takes no memory operand -/
+#guard_msgs in
+#check ⸨prog| vmovlhps (%rax), %xmm1, %xmm2 ⸩
+
+/-- error: vmovsd: expected a memory source -/
+#guard_msgs in
+#check ⸨prog| vmovsd %xmm0, %xmm1 ⸩
+
+/-- error: vmovsd: expected an XMM destination -/
+#guard_msgs in
+#check ⸨prog| vmovsd %xmm0, (%rax) ⸩
+
+end avx_float_moves
+
 section division
 
 run_meta do

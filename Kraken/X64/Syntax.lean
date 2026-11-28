@@ -294,6 +294,8 @@ inductive AvxOperation (w : AvxWidth)
   -- `vmovd` when `n` is 32 bits, `vmovq` when it is 64
   | vmovIn (n : Width) (_ : AvxReg w) (src : RegOrMem n)
   | vmovOut (n : Width) (_ : Dst n) (src : AvxReg w)
+  -- `vmovsd` from memory, which is `vmovIn .W64` from memory
+  | vmovsd (_ : AvxReg w) (src : RegOrMem .W64)
   | vmovq (_ : AvxReg w) (src : AvxReg w)
   | vzeroupper
   -- SHA extensions
@@ -328,6 +330,8 @@ inductive AvxOperation (w : AvxWidth)
   | vpunpckhbw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpunpcklwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpunpckhwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  -- `vpunpcklqdq` at 128 bits, from registers only
+  | vmovlhps (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   -- AVX2, 256 bits only
   | vperm2i128 (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
   -- VEX integer and bitwise operations
@@ -352,6 +356,7 @@ inductive AvxOperation (w : AvxWidth)
   -- AVX2 lane moves and permutes, at 256 bits
   | vextracti128 (_ : AvxDst .W128) (src : AvxRegOrMem w) (imm : ConstExpr)
   | vinserti128 (_ : AvxDst w) (src1 : AvxRegOrMem w) (src2 : AvxRegOrMem .W128) (imm : ConstExpr)
+  | vinsertf128 (_ : AvxDst w) (src1 : AvxRegOrMem w) (src2 : AvxRegOrMem .W128) (imm : ConstExpr)
   | vpermq (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
   | vpermd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)  -- `src1` the indices, `src2` the table
   -- A quadword of an XMM register to a general-purpose register or memory
@@ -432,6 +437,7 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .vprord dst src imm | .vpsrld dst src imm | .vpslld dst src imm =>
     dst.hasSlot || src.hasSlot || imm.hasSlot
   | .vmovIn _ _ src => src.hasSlot
+  | .vmovsd _ src => src.hasSlot
   | .vmovOut _ dst _ => dst.hasSlot
   | .vpaddd dst src1 src2 | .vpshufb dst src1 src2 | .vpermi2q dst src1 src2
   | .vpermi2d dst src1 src2 | .vpand dst src1 src2 | .vpandn dst src1 src2 | .vpor dst src1 src2
@@ -439,7 +445,7 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .vpunpcklqdq dst src1 src2 | .vpunpckhqdq dst src1 src2 | .vxorps dst src1 src2
   | .vpaddq dst src1 src2 | .vpunpcklbw dst src1 src2 | .vpunpckhbw dst src1 src2
   | .vpunpcklwd dst src1 src2 | .vpunpckhwd dst src1 src2 | .vpblendvb dst src1 src2 _
-  | .vpermd dst src1 src2 =>
+  | .vpermd dst src1 src2 | .vmovlhps dst src1 src2 =>
     dst.hasSlot || src1.hasSlot || src2.hasSlot
   | .vpsllq dst src imm | .vpsrlq dst src imm | .vpslldq dst src imm | .vpshufd dst src imm
   | .vpermq dst src imm =>
@@ -452,7 +458,8 @@ def AvxOperation.hasSlot {w} : AvxOperation w → Bool
   | .vpbroadcast _ dst src | .vbroadcastsd dst src | .vbroadcasti128 dst src | .vbroadcastf128 dst src
   | .vpmovx _ _ dst src => dst.hasSlot || src.hasSlot
   | .vextracti128 dst src imm => dst.hasSlot || src.hasSlot || imm.hasSlot
-  | .vinserti128 dst src1 src2 imm => dst.hasSlot || src1.hasSlot || src2.hasSlot || imm.hasSlot
+  | .vinserti128 dst src1 src2 imm | .vinsertf128 dst src1 src2 imm =>
+    dst.hasSlot || src1.hasSlot || src2.hasSlot || imm.hasSlot
   | .vpextrq dst _ imm => dst.hasSlot || imm.hasSlot
   | .vptest _ src => src.hasSlot
   | .vmovq _ _ | .vzeroupper => false

@@ -1182,6 +1182,7 @@ match i with
       s.setAvxLegacy dst (a.blendWords b ((imm.interp p).toBitVec.take 8)) p next))
   | .vmovdqu dst src => src.interp s p (fun val s => s.setAvx dst val p next)
   | .vmovIn _ dst src => src.interp s p (fun v s => next (s.setAvxReg dst (v.zeroExtend _)))
+  | .vmovsd dst src => src.interp s p (fun v s => next (s.setAvxReg dst (v.zeroExtend _)))
   | .vmovOut n dst src => s.set dst ((s.zmms.get src).take n.bits) p next
   | .vmovq dst src => next (s.setAvxReg dst (((s.zmms.get src).take 64).zeroExtend _))
   | .vzeroupper => next { s with zmms := s.zmms.zeroUpper }
@@ -1279,7 +1280,7 @@ match i with
     src2.interp s p (fun b s =>
     src1.interp s p (fun a s =>
       s.setAvx dst (BitVec.unpackLanes 32 true a b) p next))
-  | .vpunpcklqdq dst src1 src2 =>
+  | .vpunpcklqdq dst src1 src2 | .vmovlhps dst src1 src2 =>
     src2.interp s p (fun b s =>
     src1.interp s p (fun a s =>
       s.setAvx dst (BitVec.unpackLanes 64 false a b) p next))
@@ -1360,7 +1361,7 @@ match i with
   | .vextracti128 dst src imm =>
     src.interp s p (fun a s =>
       s.setAvx dst (a.lane 128 (((imm.interp p).toBitVec.take 8).toNat % 2)) p next)
-  | .vinserti128 dst src1 src2 imm =>
+  | .vinserti128 dst src1 src2 imm | .vinsertf128 dst src1 src2 imm =>
     src2.interp s p (fun b s =>
     src1.interp s p (fun a s =>
       let half := ((imm.interp p).toBitVec.take 8).toNat % 2

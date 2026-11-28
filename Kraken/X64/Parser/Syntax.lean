@@ -606,6 +606,9 @@ syntax &"ud2" : x64_instr
 syntax withPosition(x64_avx_narrow_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vextracti128" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vinserti128" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(&"vinsertf128" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(&"vmovlhps" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(&"vmovsd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpextrq" ppSpace lineEq x64_imm ", " lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(&"vptest" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(&"vpblendvb" ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr

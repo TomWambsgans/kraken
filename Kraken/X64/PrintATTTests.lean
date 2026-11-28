@@ -125,6 +125,8 @@ def corpus : List String := [
   "vinserti128 $0, (%rsp), %ymm2, %ymm3", "vpermq $80, %ymm0, %ymm2", "vpermd (%r10), %ymm11, %ymm0",
   "vpextrq $1, %xmm1, %r11", "vpextrq $0, %xmm2, 8(%rsp)", "vptest %ymm0, %ymm0", "vptest (%rax), %xmm1",
   "vpunpcklwd (%rax), %ymm4, %ymm4", "vpunpckhwd %ymm2, %ymm0, %ymm0",
+  "vinsertf128 $1, %xmm0, %ymm1, %ymm0", "vinsertf128 $0, (%rsp), %ymm2, %ymm3", "vmovlhps %xmm1, %xmm2, %xmm3",
+  "vmovlhps %xmm15, %xmm0, %xmm8", "vmovsd (%rax), %xmm0", "vmovsd -8(%rsp,%rcx,8), %xmm12",
   -- data words: a label, a difference of labels, a literal
   ".short sym", "a:\nb:\n  .short b - a", ".short 7",
   ".long sym", "a:\nb:\n  .long b-a", ".long -1",
@@ -167,7 +169,10 @@ run_meta do
       "vpblendvb %zmm0, %zmm1, %zmm2, %zmm3", "vpblendw $1, %zmm0, %zmm1, %zmm2", "vbroadcastsd (%rax), %xmm0",
       "vbroadcasti128 %xmm0, %ymm1", "vbroadcasti128 (%rax), %xmm1", "lock cmpxchgl %ecx, %ebx",
       "andn %ax, %bx, %cx", "blsr %ax, %bx", "bzhi %ax, %cx, %ax", "shlx %ax, %bx, %cx", "tzcnt %al, %bl",
-      "movbe %al, (%rax)", "vmovdqu64 (%rax), %zmm0"] do
+      "movbe %al, (%rax)", "vmovdqu64 (%rax), %zmm0", "vinsertf128 $1, %xmm0, %xmm1, %xmm2",
+      "vinsertf128 $1, %ymm0, %ymm1, %ymm2", "vmovlhps (%rax), %xmm1, %xmm2", "vmovlhps %ymm0, %ymm1, %ymm2",
+      "vmovlhps %xmm0, %xmm1", "vmovsd %xmm0, %xmm1", "vmovsd %xmm0, %xmm1, %xmm2", "vmovsd %xmm0, (%rax)",
+      "vmovsd (%rax), %ymm0", "vmovsd (%rax), (%rbx)"] do
     assert! ← (try discard <| Meta.parse s; pure false catch _ => pure true)
 
 -- Printed form is canonical AT&T.

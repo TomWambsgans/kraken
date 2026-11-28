@@ -249,6 +249,7 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .pblendw dst src imm => s!"pblendw {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vmovdqu dst src => s!"vmovdqu {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vmovIn n dst src => s!"{vmovName n} {dst}, {src.toStr addr_w}"
+  | .vmovsd dst src => s!"vmovsd {dst}, {src.toStr addr_w}"
   | .vmovOut n dst src => s!"{vmovName n} {dst.toStr addr_w}, {src}"
   | .vmovq dst src => s!"vmovq {dst}, {src}"
   | .vzeroupper => "vzeroupper"
@@ -276,6 +277,7 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vpunpckldq dst a b => s!"vpunpckldq {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
   | .vpunpckhdq dst a b => s!"vpunpckhdq {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
   | .vpunpcklqdq dst a b => s!"vpunpcklqdq {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
+  | .vmovlhps dst a b => s!"vmovlhps {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
   | .vpunpckhqdq dst a b => s!"vpunpckhqdq {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
   | .vperm2i128 dst a b imm =>
     s!"vperm2i128 {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}, {imm}"
@@ -308,6 +310,8 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vextracti128 dst src imm => s!"vextracti128 {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vinserti128 dst a b imm =>
     s!"vinserti128 {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}, {imm}"
+  | .vinsertf128 dst a b imm =>
+    s!"vinsertf128 {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}, {imm}"
   | .vpermq dst src imm => s!"vpermq {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpermd dst a b => s!"vpermd {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
   | .vpextrq dst src imm => s!"vpextrq {dst.toStr addr_w}, {src}, {imm}"

@@ -979,6 +979,29 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src1 ← elabAvxRegOrMem src1
       let dst ← elabAvxRegOrMem dst
       mkAppWidth (mkConst ``AvxOperation.vinserti128) #[dst, src1, src2, imm]
+  | `(x64_instr| vinsertf128 $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
+    mkAvxInstr (width? := some .W256) do
+      let imm ← elabImm imm
+      let src2 ← withAvxOperandWidth .W128 (elabAvxRegOrMem src2)
+      let src1 ← elabAvxRegOrMem src1
+      let dst ← elabAvxRegOrMem dst
+      mkAppWidth (mkConst ``AvxOperation.vinsertf128) #[dst, src1, src2, imm]
+  | `(x64_instr| vmovlhps $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
+    for o in [src2, src1, dst] do
+      if o matches `(x64_avx_operand| $_:x64_mem) then throwErrorAt o "vmovlhps takes no memory operand"
+    mkAvxInstr (width? := some .W128) do
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxRegOrMem src1
+      let dst ← elabAvxRegOrMem dst
+      mkAppWidth (mkConst ``AvxOperation.vmovlhps) #[dst, src1, src2]
+  -- `vmovsd` in its load form only.
+  | `(x64_instr| vmovsd $src:x64_avx_operand, $dst:x64_avx_operand) =>
+    let `(x64_avx_operand| $r:x64_avx_reg) := dst | throwErrorAt dst "vmovsd: expected an XMM destination"
+    let `(x64_avx_operand| $m:x64_mem) := src | throwErrorAt src "vmovsd: expected a memory source"
+    mkAvxInstr (width? := some .W128) do
+      let (src, _) ← withOperandWidth (some .W64) (elabRegOrMem (← `(x64_reg_or_mem| $m:x64_mem)))
+      let dst ← elabAvxReg r
+      mkAppWidth (mkConst ``AvxOperation.vmovsd) #[dst, src]
   | `(x64_instr| vpextrq $imm:x64_imm, $src:x64_avx_reg, $dst:x64_operand) =>
     mkAvxInstr (width? := some .W128) do
       let imm ← elabImm imm
