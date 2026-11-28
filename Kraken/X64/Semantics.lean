@@ -183,24 +183,6 @@ def RegZmms.setLegacy (s : RegZmms) {w} (r : AvxReg w) (v : w.type) : RegZmms :=
   | .ymm r => s.set512 r ((s.get512 r).replaceLow v)  -- impossible
   | .xmm r => s.set512 r ((s.get512 r).replaceLow v)
 
-def RegZmms.zeroupper (s : RegZmms) : RegZmms :=
-  { s with
-    zmm0  := (s.zmm0.take 128).zeroExtend 512,
-    zmm1  := (s.zmm1.take 128).zeroExtend 512,
-    zmm2  := (s.zmm2.take 128).zeroExtend 512,
-    zmm3  := (s.zmm3.take 128).zeroExtend 512,
-    zmm4  := (s.zmm4.take 128).zeroExtend 512,
-    zmm5  := (s.zmm5.take 128).zeroExtend 512,
-    zmm6  := (s.zmm6.take 128).zeroExtend 512,
-    zmm7  := (s.zmm7.take 128).zeroExtend 512,
-    zmm8  := (s.zmm8.take 128).zeroExtend 512,
-    zmm9  := (s.zmm9.take 128).zeroExtend 512,
-    zmm10 := (s.zmm10.take 128).zeroExtend 512,
-    zmm11 := (s.zmm11.take 128).zeroExtend 512,
-    zmm12 := (s.zmm12.take 128).zeroExtend 512,
-    zmm13 := (s.zmm13.take 128).zeroExtend 512,
-    zmm14 := (s.zmm14.take 128).zeroExtend 512,
-    zmm15 := (s.zmm15.take 128).zeroExtend 512 }
 
 @[kstep]
 def BitVec.toAddressSize [address_size: AddressSize] (w: BitVec 64): BitVec address_size.address_size.bits :=
@@ -380,10 +362,6 @@ def BitVec.clmulLanes {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
   BitVec.ofLanes w 128 fun l =>
     BitVec.clmul (a.lane 64 (2 * l + (imm.getLsbD 0).toNat)) (b.lane 64 (2 * l + (imm.getLsbD 4).toNat))
 
-/-- The parity of the bits of `x`. -/
-def BitVec.parity {w : Nat} (x : BitVec w) : Bool :=
-  (List.range w).foldl (fun p i => p ^^ x.getLsbD i) false
-
 /-- Each byte `x` of `xs` mapped to `A x + c` over GF(2), where `A` is the 8x8 bit matrix in the
 quadword of `ms` holding the same position: bit `i` of the image is the parity of `x` masked by byte
 `7 - i` of that quadword, plus bit `i` of `c`. -/
@@ -391,7 +369,7 @@ def BitVec.gf2p8affine {w : Nat} (xs ms : BitVec w) (c : BitVec 8) : BitVec w :=
   BitVec.ofLanes w 8 fun j =>
     let x := xs.lane 8 j
     let m := ms.lane 64 (j / 8)
-    BitVec.ofLanes 8 1 fun i => BitVec.ofBool ((m.lane 8 (7 - i) &&& x).parity ^^ c.getLsbD i)
+    BitVec.ofLanes 8 1 fun i => (m.lane 8 (7 - i) &&& x).cpop.take 1 ^^^ c.lane 1 i
 
 /-- 128-bit halves picked from the halves of `a` and `b` by the nibbles of `imm`.
 
@@ -594,7 +572,7 @@ match o with
   | .mem a => s.loadAvx ((a.interp s.regs p).zeroExtend _) w ret checkAlign
 
 /-- An XMM register, or `bits` bits (8 to 128) read from memory into the low end. -/
-def AvxRegOrMem.interpLow [Labels] [AddressSize]
+def AvxRegOrMem.interpNarrow [Labels] [AddressSize]
   (o : AvxRegOrMem .W128) (bits : Nat) (s : MachineData) (p : Std.Rco Int64)
   (ret : BitVec 128 → MachineData → Effects) : Effects :=
 match o with
@@ -1099,27 +1077,26 @@ set_option maxHeartbeats 1000000
     let count := (s.regs.get cnt).toNat &&& (match w with | .W64 => 0x3f | _ => 0x1f)
     let v := a.sshiftRight count
     next (s.setReg dst v))
-  -- BMI1 and BMI2: OF and CF are cleared (CF reports a zero source or an index past the width), AF and PF
-  -- are undefined.
+  -- BMI1 and BMI2: AF and PF are undefined.
   | .andn dst src1 src2 =>
     src2.interp s p (fun b s =>
     let v := ~~~(s.regs.get src1) &&& b
-    undefined (fun af => undefined (fun pf =>
+    undefined (fun (status : StatusFlags) =>
     next { (s.setReg dst v) with
-      status := { StatusFlags.from_result v { cf := false, af, of := false } with pf } })))
+      status := { status with cf := false, zf := v == 0, sf := v.msb, of := false } }))
   | .blsr dst src =>
     src.interp s p (fun a s =>
     let v := a &&& (a - 1)
-    undefined (fun af => undefined (fun pf =>
+    undefined (fun (status : StatusFlags) =>
     next { (s.setReg dst v) with
-      status := { StatusFlags.from_result v { cf := a == 0, af, of := false } with pf } })))
+      status := { status with cf := a == 0, zf := v == 0, sf := v.msb, of := false } }))
   | .bzhi dst src index =>
     src.interp s p (fun a s =>
     let n := ((s.regs.get index).take 8).toNat
     let v := if n < w.bits then a &&& (((1 : w.type) <<< n) - 1) else a
-    undefined (fun af => undefined (fun pf =>
+    undefined (fun (status : StatusFlags) =>
     next { (s.setReg dst v) with
-      status := { StatusFlags.from_result v { cf := n ≥ w.bits, af, of := false } with pf } })))
+      status := { status with cf := n ≥ w.bits, zf := v == 0, sf := v.msb, of := false } }))
   | .movbe dst src => src.interp s p (fun a s => s.set dst a.byteSwap p next)
   -- The flags are those of `cmp` of the accumulator with the destination. On a mismatch the
   -- accumulator takes the destination, and a memory destination is written back unchanged.
@@ -1137,17 +1114,6 @@ set_option maxHeartbeats 1000000
     else match dst with
       | .mem _ => s.set dst d p (fun s => next (s.setReg acc d))
       | .reg _ => next (s.setReg acc d))
-  -- The register takes the old destination, the destination the sum; the flags are those of `add`.
-  | .xadd _ dst src =>
-    dst.interp s p (fun d s =>
-    let r := s.regs.get src
-    let v := d + r
-    let status := .from_result v {
-      cf := v.unsigned != d.unsigned + r.unsigned
-      af := (v.take 4).unsigned != (d.take 4).unsigned + (r.take 4).unsigned,
-      of := v.signed != d.signed + r.signed }
-    ({ s with status }.setReg src d).set dst v p next)
-  | .pause => next s
   | .ud2 => .invalid_opcode
   | .jcc cc l =>
     if cc.interp s.status
@@ -1375,25 +1341,30 @@ match i with
     src2.interp s p (fun b s =>
     src1.interp s p (fun a s =>
       s.setAvx dst (BitVec.clmulLanes a b ((imm.interp p).toBitVec.take 8)) p next))
+  -- `src2` holds the matrices, `src1` the bytes they map.
+  | .vgf2p8affineqb dst src1 src2 imm =>
+    src2.interp s p (fun m s =>
+    src1.interp s p (fun x s =>
+      s.setAvx dst (BitVec.gf2p8affine x m ((imm.interp p).toBitVec.take 8)) p next))
   | .vpbroadcast n dst src =>
-    src.interpLow n.bits s p (fun x s =>
+    src.interpNarrow n.bits s p (fun x s =>
       s.setAvx dst (BitVec.ofLanes _ n.bits fun _ => x.take n.bits) p next)
   | .vbroadcastsd dst src =>
-    src.interpLow 64 s p (fun x s => s.setAvx dst (BitVec.ofLanes _ 64 fun _ => x.take 64) p next)
+    src.interpNarrow 64 s p (fun x s => s.setAvx dst (BitVec.ofLanes _ 64 fun _ => x.take 64) p next)
   | .vbroadcasti128 dst src | .vbroadcastf128 dst src =>
-    src.interpLow 128 s p (fun x s => s.setAvx dst (BitVec.ofLanes _ 128 fun _ => x) p next)
+    src.interp s p (fun x s => s.setAvx dst (BitVec.ofLanes _ 128 fun _ => x) p next)
   | .vpmovx signed n dst src =>
-    src.interpLow (w.bits / n.bits * 8) s p (fun x s =>
+    src.interpNarrow (w.bits / n.bits * 8) s p (fun x s =>
       s.setAvx dst (BitVec.ofLanes _ n.bits fun i =>
         if signed then (x.lane 8 i).signExtend n.bits else (x.lane 8 i).zeroExtend n.bits) p next)
   | .vextracti128 dst src imm =>
     src.interp s p (fun a s =>
-      s.setAvx dst (a.lane 128 ((imm.interp p).toBitVec.getLsbD 0).toNat) p next)
+      s.setAvx dst (a.lane 128 (((imm.interp p).toBitVec.take 8).toNat % 2)) p next)
   | .vinserti128 dst src1 src2 imm =>
     src2.interp s p (fun b s =>
     src1.interp s p (fun a s =>
-      let k := ((imm.interp p).toBitVec.getLsbD 0).toNat
-      s.setAvx dst (BitVec.ofLanes _ 128 fun l => if l == k then b else a.lane 128 l) p next))
+      let half := ((imm.interp p).toBitVec.take 8).toNat % 2
+      s.setAvx dst (BitVec.ofLanes _ 128 fun i => if i == half then b else a.lane 128 i) p next))
   | .vpermq dst src imm =>
     src.interp s p (fun a s =>
       let imm := ((imm.interp p).toBitVec.take 8).toNat
@@ -1403,7 +1374,7 @@ match i with
     src1.interp s p (fun idx s =>
       s.setAvx dst (BitVec.ofLanes _ 32 fun i => t.lane 32 ((idx.lane 32 i).toNat % 8)) p next))
   | .vpextrq dst src imm =>
-    s.set dst ((s.zmms.get src).lane 64 ((imm.interp p).toBitVec.getLsbD 0).toNat) p next
+    s.set dst ((s.zmms.get src).lane 64 (((imm.interp p).toBitVec.take 8).toNat % 2)) p next
   -- ZF reports `src1 & src2` zero and CF `~src1 & src2` zero; the other flags are cleared.
   | .vptest src1 src2 =>
     src2.interp s p (fun b s =>
@@ -1411,11 +1382,6 @@ match i with
       let status : StatusFlags :=
         { cf := (~~~a &&& b) == 0, zf := (a &&& b) == 0, pf := false, af := false, sf := false, of := false }
       next { s with status })
-  -- `src2` holds the matrices, `src1` the bytes they map.
-  | .vgf2p8affineqb dst src1 src2 imm =>
-    src2.interp s p (fun m s =>
-    src1.interp s p (fun x s =>
-      s.setAvx dst (BitVec.gf2p8affine x m ((imm.interp p).toBitVec.take 8)) p next))
 
 @[kstep]
 def Instr.interp [Labels]

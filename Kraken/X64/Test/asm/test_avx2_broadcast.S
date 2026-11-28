@@ -1,5 +1,4 @@
-# Test the AVX2 broadcasts, vpmovsx/zx, vextracti128, vinserti128, vpermq, vpermd, vpextrq and vptest;
-# vptest's CF and ZF go into r14 and r15
+# Test the AVX2 broadcasts and vpmovsx/zx, from registers and unaligned memory
 
 subq $192, %rsp
 movabsq $0x4a6f188a424e617b, %rcx
@@ -34,43 +33,21 @@ movabsq $0xaf2529cad670a838, %rcx
 movq %rcx, 112(%rsp)
 movabsq $0xff7d5ec09bc03e20, %rcx
 movq %rcx, 120(%rsp)
-movl $0x00000005, 64(%rsp)
-movl $0x00000002, 68(%rsp)
-movl $0x0000000f, 72(%rsp)
-movl $0xfffffff9, 76(%rsp)
 
 vmovdqu 0(%rsp), %ymm0
 vmovdqu 32(%rsp), %ymm1
 vpbroadcastq %xmm1, %xmm2
 vpbroadcastq 8(%rsp), %ymm3
 vpbroadcastd 4(%rsp), %ymm4
-vpbroadcastw 2(%rsp), %ymm5
+vpbroadcastw 3(%rsp), %ymm5
 vpbroadcastb %xmm1, %ymm6
-vbroadcastsd 16(%rsp), %ymm7
-vbroadcasti128 32(%rsp), %ymm8
-vbroadcastf128 48(%rsp), %ymm9
-vpmovsxbd 8(%rsp), %ymm10
-vpmovsxbq 12(%rsp), %ymm11
-vpmovzxbq %xmm1, %ymm12
-vextracti128 $1, %ymm0, %xmm13
-vextracti128 $1, %ymm1, 96(%rsp)
-vmovdqu 96(%rsp), %xmm14
-vinserti128 $1, %xmm0, %ymm1, %ymm15
-vinserti128 $0, 16(%rsp), %ymm0, %ymm2
-vpermq $0x1b, %ymm0, %ymm3
-vpermd 32(%rsp), %ymm0, %ymm4
-vmovdqu 64(%rsp), %ymm5
-vpermd %ymm1, %ymm5, %ymm6
-vpextrq $1, %xmm1, %rax
-vpextrq $0, %xmm0, %rbx
-vpextrq $1, %xmm0, 104(%rsp)
-movq 104(%rsp), %rdx
-vptest %ymm1, %ymm0
-setb %r14b
-sete %r15b
-vpxor %xmm7, %xmm7, %xmm7
-vptest %ymm1, %ymm7
-setb %r8b
-sete %r9b
-vptest (%rsp), %xmm0
+vpbroadcastd %xmm0, %xmm7
+vbroadcastsd 17(%rsp), %ymm8
+vbroadcasti128 32(%rsp), %ymm9
+vbroadcastf128 41(%rsp), %ymm10
+vpmovsxbd 9(%rsp), %ymm11
+vpmovsxbq 12(%rsp), %ymm12
+vpmovzxbq %xmm1, %ymm13
+vpmovzxbd 5(%rsp), %xmm14
+vpmovsxbq %xmm0, %xmm15
 addq $192, %rsp

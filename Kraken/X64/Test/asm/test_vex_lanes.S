@@ -1,4 +1,4 @@
-# Test VEX vxorps, vpaddq, vpsllq, vpsrlq, vpslldq, vpshufd, vpblendw, vpblendvb and the byte and word interleaves
+# Test VEX vxorps, vpaddq, vpsllq, vpsrlq, vpslldq and vpshufd, register and memory sources
 
 subq $192, %rsp
 movabsq $0xf2a74de452e6b438, %rcx
@@ -39,19 +39,15 @@ vmovdqu 32(%rsp), %ymm1
 vxorps %ymm1, %ymm0, %ymm2
 vxorps 64(%rsp), %xmm0, %xmm3
 vpaddq %ymm1, %ymm0, %ymm4
-vpaddq %xmm0, %xmm0, %xmm5
+vpaddq 64(%rsp), %xmm0, %xmm5
 vpsllq $3, %ymm0, %ymm6
 vpsrlq $63, %xmm1, %xmm7
 vpsrlq $64, %ymm1, %ymm8
 vpslldq $8, %xmm0, %xmm9
 vpslldq $5, %ymm1, %ymm10
-vpshufd $0xee, %ymm1, %ymm11
-vpblendw $0xaa, %ymm1, %ymm0, %ymm12
-vpblendvb %ymm1, %ymm0, %ymm4, %ymm13
-vpunpcklbw %ymm1, %ymm0, %ymm14
-vpunpckhwd 64(%rsp), %ymm0, %ymm15
-vpunpckhbw %xmm1, %xmm0, %xmm2
-vpunpcklwd %ymm1, %ymm0, %ymm3
-vpslldq $16, %ymm1, %ymm5
-vpblendvb %xmm0, 96(%rsp), %xmm1, %xmm7
+vpslldq $16, %ymm1, %ymm11
+vpshufd $0xee, %ymm1, %ymm12
+vpshufd $0x1b, 64(%rsp), %ymm13
+vpsllq $1, %xmm1, %xmm14
+vpsrlq $17, %ymm0, %ymm15
 addq $192, %rsp

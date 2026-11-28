@@ -72,8 +72,7 @@ def corpus : List String := [
   "andn %rax, %rbx, %rcx", "andnq (%rsp), %rbx, %rcx", "andnl %eax, %ebx, %ecx",
   "blsr %rax, %rbx", "blsrl (%rsp), %eax", "bzhi %rcx, %rax, %rbx", "bzhiq %rcx, (%rsp), %rbx",
   "movbe (%rsp), %eax", "movbeq %rax, 8(%rsp)", "movbew (%rsp), %ax",
-  "cmpxchg %ecx, (%rbx)", "lock cmpxchgq %rcx, 8(%rsp)", "cmpxchg %rcx, %rdx", "lock xadd %rsi, 64(%r14)",
-  "pause", "ud2",
+  "cmpxchg %ecx, (%rbx)", "lock cmpxchgq %rcx, 8(%rsp)", "cmpxchg %rcx, %rdx", "ud2",
   "rorx $7, %rax, %rbx", "shlx %rcx, (%rsp), %rax", "shrx %ecx, %eax, %edx", "sarx %rcx, %rax, %rbx",
   -- control flow
   "foo:\n  jmp foo", "je foo", "jne .L1", "jb foo", "jae foo", "ja foo", "jbe foo",
@@ -124,7 +123,8 @@ def corpus : List String := [
   "vpmovsxbd (%rax), %ymm6", "vpmovsxbq 4(%rsp), %ymm0", "vpmovzxbq (%rax), %ymm1", "vpmovzxbd %xmm2, %ymm3",
   "vextracti128 $1, %ymm2, %xmm1", "vextracti128 $0, %ymm3, 16(%rsp)", "vinserti128 $1, %xmm0, %ymm1, %ymm0",
   "vinserti128 $0, (%rsp), %ymm2, %ymm3", "vpermq $80, %ymm0, %ymm2", "vpermd (%r10), %ymm11, %ymm0",
-  "vpextrq $1, %xmm1, %r11", "vpextrq $0, %xmm2, 8(%rsp)", "vptest %ymm0, %ymm0", "vptest (%rax), %xmm1", "vpunpcklwd (%rax), %ymm4, %ymm4", "vpunpckhwd %ymm2, %ymm0, %ymm0",
+  "vpextrq $1, %xmm1, %r11", "vpextrq $0, %xmm2, 8(%rsp)", "vptest %ymm0, %ymm0", "vptest (%rax), %xmm1",
+  "vpunpcklwd (%rax), %ymm4, %ymm4", "vpunpckhwd %ymm2, %ymm0, %ymm0",
   -- data words: a label, a difference of labels, a literal
   ".short sym", "a:\nb:\n  .short b - a", ".short 7",
   ".long sym", "a:\nb:\n  .long b-a", ".long -1",
@@ -160,9 +160,14 @@ run_meta do
 run_meta do
   assert! ← ["cmove %ax, %bx", "cmovzl %eax, %ebx", "cmovnew %ax, %bx", "cmovnel %eax, %ebx", "cmovneq %rax, %rbx"].allM roundtrips
 
--- `vperm2i128` exists at 256 bits only.
+-- Forms that do not exist are rejected.
 run_meta do
-  for s in ["vperm2i128 $0x20, %xmm9, %xmm10, %xmm11", "vperm2i128 $0x20, %zmm9, %zmm10, %zmm11"] do
+  for s in ["vperm2i128 $0x20, %xmm9, %xmm10, %xmm11", "vperm2i128 $0x20, %zmm9, %zmm10, %zmm11",
+      "vpermq $0, %xmm0, %xmm1", "vpermd %xmm0, %xmm1, %xmm2", "vptest %zmm0, %zmm1",
+      "vpblendvb %zmm0, %zmm1, %zmm2, %zmm3", "vpblendw $1, %zmm0, %zmm1, %zmm2", "vbroadcastsd (%rax), %xmm0",
+      "vbroadcasti128 %xmm0, %ymm1", "vbroadcasti128 (%rax), %xmm1", "lock cmpxchgl %ecx, %ebx",
+      "andn %ax, %bx, %cx", "blsr %ax, %bx", "bzhi %ax, %cx, %ax", "shlx %ax, %bx, %cx", "tzcnt %al, %bl",
+      "movbe %al, (%rax)", "vmovdqu64 (%rax), %zmm0"] do
     assert! ← (try discard <| Meta.parse s; pure false catch _ => pure true)
 
 -- Printed form is canonical AT&T.

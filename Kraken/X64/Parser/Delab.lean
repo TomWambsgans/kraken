@@ -911,6 +911,28 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.vperm2i128 _ _ _ _ _ =>
     unless w? == some .W256 do failure
     delabAvx3ImmOp (← `(x64_avx3_imm_op| vperm2i128)) aw
+  | AvxOperation.vpunpcklbw _ _ _ _ => delabAvx3Op (← `(x64_avx3_op| vpunpcklbw)) aw
+  | AvxOperation.vpunpckhbw _ _ _ _ => delabAvx3Op (← `(x64_avx3_op| vpunpckhbw)) aw
+  | AvxOperation.vpunpcklwd _ _ _ _ => delabAvx3Op (← `(x64_avx3_op| vpunpcklwd)) aw
+  | AvxOperation.vpunpckhwd _ _ _ _ => delabAvx3Op (← `(x64_avx3_op| vpunpckhwd)) aw
+  | AvxOperation.vxorps     _ _ _ _ => delabAvx3Op (← `(x64_avx3_op| vxorps))     aw
+  | AvxOperation.vpaddq     _ _ _ _ => delabAvx3Op (← `(x64_avx3_op| vpaddq))     aw
+  | AvxOperation.vpsllq  _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vpsllq))  aw
+  | AvxOperation.vpsrlq  _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vpsrlq))  aw
+  | AvxOperation.vpslldq _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vpslldq)) aw
+  | AvxOperation.vpshufd _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vpshufd)) aw
+  | AvxOperation.vpclmulqdq     _ _ _ _ _ => delabAvx3ImmOp (← `(x64_avx3_imm_op| vpclmulqdq))     aw
+  | AvxOperation.vgf2p8affineqb _ _ _ _ _ => delabAvx3ImmOp (← `(x64_avx3_imm_op| vgf2p8affineqb)) aw
+  -- These exist at 256 bits only (and with EVEX at 512), or have no 512-bit form.
+  | AvxOperation.vpermq _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxImmOp (← `(x64_avx_imm_op| vpermq)) aw
+  | AvxOperation.vpermd _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvx3Op (← `(x64_avx3_op| vpermd)) aw
+  | AvxOperation.vpblendw _ _ _ _ _ =>
+    if w? == some .W512 then failure
+    delabAvx3ImmOp (← `(x64_avx3_imm_op| vpblendw)) aw
   | AvxOperation.vinserti64x4 _ _ _ _ _ =>
     unless w? == some .W512 do failure
     let dst ← withNaryArg 1 (delabAvxRegOrMem aw)

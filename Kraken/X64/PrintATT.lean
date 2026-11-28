@@ -72,10 +72,6 @@ def target (aw : Width) : RelRegOrMem → String
   | .reg r => "*" ++ reg r
   | .mem a => "*" ++ addr aw a
 
-def lockPrefix (lock : Bool) : String := if lock then "lock " else ""
-
-/-- The element suffix of a broadcast or widening move: `b`, `w`, `d` or `q`. -/
-def elementSuffix : Width → String | .W8 => "b" | .W16 => "w" | .W32 => "d" | .W64 => "q"
 
 def operation {w} (aw : Width) (op : Operation w) : String :=
   let s := suffix w
@@ -145,8 +141,6 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
   | .bzhi d x n => s!"bzhi {reg n}, {rm aw x}, {reg d}"
   | .movbe d x => s!"movbe {rm aw x}, {rm aw d}"
   | .cmpxchg l d x => s!"{lockPrefix l}cmpxchg {reg x}, {rm aw d}"
-  | .xadd l d x => s!"{lockPrefix l}xadd {reg x}, {rm aw d}"
-  | .pause => "pause"
   | .ud2 => "ud2"
   | .jcc cc l => s!"j{cc} {l}"
   | .jmp t => s!"jmp {target aw t}"
@@ -218,11 +212,11 @@ def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   | .vpclmulqdq d a b i => s!"vpclmulqdq ${const i}, {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
   | .vgf2p8affineqb d a b i =>
     s!"vgf2p8affineqb ${const i}, {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
-  | .vpbroadcast n d x => s!"vpbroadcast{elementSuffix n} {avxRm aw x}, {avxRm aw d}"
+  | .vpbroadcast n d x => s!"vpbroadcast{stringSuffix n} {avxRm aw x}, {avxRm aw d}"
   | .vbroadcastsd d x => s!"vbroadcastsd {avxRm aw x}, {avxRm aw d}"
   | .vbroadcasti128 d x => s!"vbroadcasti128 {avxRm aw x}, {avxRm aw d}"
   | .vbroadcastf128 d x => s!"vbroadcastf128 {avxRm aw x}, {avxRm aw d}"
-  | .vpmovx sg n d x => s!"vpmov{if sg then "s" else "z"}xb{elementSuffix n} {avxRm aw x}, {avxRm aw d}"
+  | .vpmovx sg n d x => s!"vpmov{if sg then "s" else "z"}xb{stringSuffix n} {avxRm aw x}, {avxRm aw d}"
   | .vextracti128 d x i => s!"vextracti128 ${const i}, {avxRm aw x}, {avxRm aw d}"
   | .vinserti128 d a b i => s!"vinserti128 ${const i}, {avxRm aw b}, {avxRm aw a}, {avxRm aw d}"
   | .vpermq d x i => s!"vpermq ${const i}, {avxRm aw x}, {avxRm aw d}"

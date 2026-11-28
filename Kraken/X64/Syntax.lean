@@ -258,10 +258,8 @@ inductive Operation (w : Width)
   | bzhi (_ : Reg w) (src : RegOrMem w) (index : Reg w)
   -- Move with the bytes reversed; one operand is in memory
   | movbe (_ : RegOrMem w) (src : RegOrMem w)
-  -- Read-modify-write of a destination and a register; `lock` changes nothing for one thread
+  -- Compare and exchange; `lock` changes nothing for one thread
   | cmpxchg (lock : Bool) (_ : Dst w) (src : Reg w)
-  | xadd (lock : Bool) (_ : Dst w) (src : Reg w)
-  | pause
   | ud2
   -- Control flow
   | jcc (cc : CondCode) (target : Label)
@@ -326,9 +324,13 @@ inductive AvxOperation (w : AvxWidth)
   | vpunpckhdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpunpcklqdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpunpckhqdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpcklbw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpckhbw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpcklwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | vpunpckhwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   -- AVX2, 256 bits only
   | vperm2i128 (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
-  -- VEX integer and bitwise operations, the sources in Intel order
+  -- VEX integer and bitwise operations
   | vxorps (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpaddq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   | vpsllq (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
@@ -337,10 +339,6 @@ inductive AvxOperation (w : AvxWidth)
   | vpshufd (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
   | vpblendw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
   | vpblendvb (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (mask : AvxReg w)
-  | vpunpcklbw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
-  | vpunpckhbw (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
-  | vpunpcklwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
-  | vpunpckhwd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
   -- Carry-less multiplication (VPCLMULQDQ) and the GF(2) affine map of each byte (GFNI)
   | vpclmulqdq (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
   | vgf2p8affineqb (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
@@ -356,7 +354,9 @@ inductive AvxOperation (w : AvxWidth)
   | vinserti128 (_ : AvxDst w) (src1 : AvxRegOrMem w) (src2 : AvxRegOrMem .W128) (imm : ConstExpr)
   | vpermq (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
   | vpermd (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)  -- `src1` the indices, `src2` the table
+  -- A quadword of an XMM register to a general-purpose register or memory
   | vpextrq (_ : Dst .W64) (src : AvxReg w) (imm : ConstExpr)
+  -- The flags of `src1 & src2` and `~src1 & src2` being zero
   | vptest (src1 : AvxReg w) (src2 : AvxRegOrMem w)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
@@ -404,7 +404,7 @@ def Operation.hasSlot {w} : Operation w → Bool
   | .sarx _ src _ => src.hasSlot
   | .rorx _ src imm => src.hasSlot || imm.hasSlot
   | .btc dst src => dst.hasSlot || src.hasSlot
-  | .xchg dst _ | .cmpxchg _ dst _ | .xadd _ dst _ => dst.hasSlot
+  | .xchg dst _ | .cmpxchg _ dst _ => dst.hasSlot
   | .andn _ _ src | .blsr _ src | .bzhi _ src _ => src.hasSlot
   | .movbe dst src => dst.hasSlot || src.hasSlot
   | .cmovcc _ _ src | .adcx _ src | .adox _ src | .mulx _ _ src => src.hasSlot
@@ -415,8 +415,7 @@ def Operation.hasSlot {w} : Operation w → Bool
   | .shld dst _ count | .shrd dst _ count => dst.hasSlot || count.hasSlot
   | .bt _ offset | .bts _ offset => offset.hasSlot
   | .jmp target | .call target => target.hasSlot
-  | .movs _ | .stos _ | .bswap _ | .cld | .std | .pause | .ud2 | .jcc _ _ | .ret | .nop _
-  | .nopalign _ _ =>
+  | .movs _ | .stos _ | .bswap _ | .cld | .std | .ud2 | .jcc _ _ | .ret | .nop _ | .nopalign _ _ =>
     false
 
 def AvxRegOrMem.hasSlot {w} : AvxRegOrMem w → Bool

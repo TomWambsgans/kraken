@@ -137,13 +137,15 @@ instance : ToString ShiftCountExpr where toString
   | .cl => "cl"
   | .imm8 v => ToString.toString v
 
-/-- The width letter Intel syntax gives a string instruction. -/
+/-- The width letter Intel syntax gives a string instruction or a vector element. -/
 def stringSuffix : Width → String | .W8 => "b" | .W16 => "w" | .W32 => "d" | .W64 => "q"
 
 /-- The prefixes of a string instruction: `addr32` for 32-bit addressing, which its implicit
     operands cannot show, then `rep` when repeated. -/
 def stringPrefix (addr_w : Width) (rep : Bool) : String :=
   (if addr_w == .W32 then "addr32 " else "") ++ (if rep then "rep " else "")
+
+def lockPrefix (lock : Bool) : String := if lock then "lock " else ""
 
 def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := match op with
   | .mov dst src => s!"mov {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -208,9 +210,7 @@ def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := 
   | .blsr dst src => s!"blsr {dst}, {src.toStr addr_w}"
   | .bzhi dst src n => s!"bzhi {dst}, {src.toStr addr_w}, {n}"
   | .movbe dst src => s!"movbe {dst.toStr addr_w}, {src.toStr addr_w}"
-  | .cmpxchg l dst src => s!"{if l then "lock " else ""}cmpxchg {dst.toStr addr_w}, {src}"
-  | .xadd l dst src => s!"{if l then "lock " else ""}xadd {dst.toStr addr_w}, {src}"
-  | .pause => "pause"
+  | .cmpxchg l dst src => s!"{lockPrefix l}cmpxchg {dst.toStr addr_w}, {src}"
   | .ud2 => "ud2"
   | .jcc cc l => s!"j{cc} {l}"
   | .jmp tgt => s!"jmp {tgt.toStr addr_w}"
@@ -232,9 +232,6 @@ def AvxRegOrMem.narrowStr (rm : AvxRegOrMem .W128) (bits : Nat) (addr_w : Width 
     let size := match bits with
       | 8 => "BYTE" | 16 => "WORD" | 32 => "DWORD" | 64 => "QWORD" | _ => "XMMWORD"
     s!"{size} PTR {a.toStr addr_w}"
-
-/-- The element suffix of a broadcast or widening move: `b`, `w`, `d` or `q`. -/
-def elementSuffix : Width → String | .W8 => "b" | .W16 => "w" | .W32 => "d" | .W64 => "q"
 
 def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String := match op with
   | .movups dst src => s!"movups {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -301,12 +298,13 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vgf2p8affineqb dst a b imm =>
     s!"vgf2p8affineqb {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}, {imm}"
   | .vpbroadcast n dst src =>
-    s!"vpbroadcast{elementSuffix n} {dst.toStr addr_w}, {src.narrowStr n.bits addr_w}"
+    s!"vpbroadcast{stringSuffix n} {dst.toStr addr_w}, {src.narrowStr n.bits addr_w}"
   | .vbroadcastsd dst src => s!"vbroadcastsd {dst.toStr addr_w}, {src.narrowStr 64 addr_w}"
   | .vbroadcasti128 dst src => s!"vbroadcasti128 {dst.toStr addr_w}, {src.narrowStr 128 addr_w}"
   | .vbroadcastf128 dst src => s!"vbroadcastf128 {dst.toStr addr_w}, {src.narrowStr 128 addr_w}"
   | .vpmovx sg n dst src =>
-    s!"vpmov{if sg then "s" else "z"}xb{elementSuffix n} {dst.toStr addr_w}, {src.narrowStr (w.bits / n.bits * 8) addr_w}"
+    let bits := w.bits / n.bits * 8
+    s!"vpmov{if sg then "s" else "z"}xb{stringSuffix n} {dst.toStr addr_w}, {src.narrowStr bits addr_w}"
   | .vextracti128 dst src imm => s!"vextracti128 {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vinserti128 dst a b imm =>
     s!"vinserti128 {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}, {imm}"
