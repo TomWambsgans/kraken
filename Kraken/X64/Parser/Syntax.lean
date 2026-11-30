@@ -26,6 +26,8 @@ syntax x64_ident "+" num : x64_const
 syntax x64_ident "-" num : x64_const
 syntax x64_ident "-" x64_ident : x64_const
 syntax x64_ident : x64_const
+/-- A thread-local symbol's offset from the thread pointer. -/
+syntax x64_ident "@TPOFF" : x64_const
 /-- Constant expression antiquotation -/
 syntax (priority := default - 1) "❰" term "❱" : x64_const
 
@@ -145,6 +147,8 @@ syntax x64_ident "@GOTPCREL" "(" "%" noWs &"rip" ")" : x64_mem
 syntax (x64_const)? "(" x64_reg_or_rip (", " x64_reg (", " num)?)? ")" : x64_mem
 syntax (x64_const)? "(" "," x64_reg (", " num)? ")" : x64_mem
 syntax x64_const : x64_mem
+/-- An address in the FS segment (thread-local storage): its base plus the displacement. -/
+syntax "%" noWs &"fs" noWs ":" noWs x64_const : x64_mem
 
 declare_syntax_cat x64_reg_or_mem
 syntax x64_reg : x64_reg_or_mem
@@ -504,6 +508,11 @@ declare_syntax_cat x64_cmpxchg_op (behavior := both)
 /-- Compare the accumulator with the destination, and exchange. -/
 syntax_affixed (suffixes := bwlq) "cmpxchg" : x64_cmpxchg_op
 
+/-- Exchange-and-add (`xadd*`) mnemonics. -/
+declare_syntax_cat x64_xadd_op (behavior := both)
+
+syntax_affixed (suffixes := bwlq) "xadd" : x64_xadd_op
+
 /-- Shift and rotate mnemonics (1- or 2-operand forms). -/
 declare_syntax_cat x64_shift_op (behavior := both)
 /-- Shift logical left. -/
@@ -603,6 +612,10 @@ syntax withPosition(x64_movbe_op ppSpace lineEq x64_operand ", " lineEq x64_oper
 syntax withPosition(x64_cmpxchg_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(&"lock" ppSpace lineEq x64_cmpxchg_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
 syntax &"ud2" : x64_instr
+syntax withPosition(x64_xadd_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
+syntax withPosition(&"lock" ppSpace lineEq x64_xadd_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
+syntax withPosition(&"lock" ppSpace lineEq x64_unary_op ppSpace lineEq x64_operand) : x64_instr
+syntax &"pause" : x64_instr
 syntax withPosition(x64_avx_narrow_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vextracti128" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vinserti128" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr

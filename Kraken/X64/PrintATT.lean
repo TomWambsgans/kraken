@@ -24,6 +24,7 @@ def avxReg {w} (r : AvxReg w) : String := "%" ++ toString r
 def const : ConstExpr → String
   | .label l => l
   | .gotSlot l => s!"slot({l})"
+  | .tpoff l => s!"{l}@TPOFF"
   | .int64 i => toString i
   | .add a b => s!"{const a}+{const b}"
   | .sub a b => s!"{const a}-{const b}"
@@ -39,12 +40,14 @@ def addr (aw : Width) (a : AddrExpr) : String :=
   let base := match a.base with
     | some (.reg r) => reg (.low r aw)
     | some .rip => "%rip"
+    | some .fs => ""
     | none => ""
   let idx := match a.idx with
     | some ⟨r, s⟩ => s!",{reg (.low r aw)},{s.bytes}"
     | none => ""
   -- Without registers, the displacement alone is an absolute address.
-  if a.base.isNone && a.idx.isNone then const a.disp else s!"{disp}({base}{idx})"
+  if a.base == some .fs && a.idx.isNone then "%fs:" ++ const a.disp
+  else if a.base.isNone && a.idx.isNone then const a.disp else s!"{disp}({base}{idx})"
 
 def rm {w} (aw : Width) : RegOrMem w → String
   | .reg r => reg r
@@ -97,6 +100,8 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
   | .adox d x => s!"adox {rm aw x}, {reg d}"
   | .inc d => one "inc" (rm aw d)
   | .dec d => one "dec" (rm aw d)
+  | .lockInc d => "lock " ++ one "inc" (rm aw d)
+  | .lockDec d => "lock " ++ one "dec" (rm aw d)
   | .neg d => one "neg" (rm aw d)
   | .sub d x => two "sub" (operand aw x) (rm aw d)
   | .sbb d x => two "sbb" (operand aw x) (rm aw d)
@@ -141,6 +146,8 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
   | .bzhi d x n => s!"bzhi {reg n}, {rm aw x}, {reg d}"
   | .movbe d x => s!"movbe {rm aw x}, {rm aw d}"
   | .cmpxchg l d x => s!"{lockPrefix l}cmpxchg {reg x}, {rm aw d}"
+  | .xadd l d x => s!"{lockPrefix l}xadd {reg x}, {rm aw d}"
+  | .pause => "pause"
   | .ud2 => "ud2"
   | .jcc cc l => s!"j{cc} {l}"
   | .jmp t => s!"jmp {target aw t}"

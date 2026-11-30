@@ -65,6 +65,8 @@ structure Reg64s where
   r13 : UInt64 := 0
   r14 : UInt64 := 0
   r15 : UInt64 := 0
+  /-- The FS segment's base (thread-local storage), which `%fs:` addresses add. -/
+  fsBase : UInt64 := 0
   deriving Repr, BEq, DecidableEq, Hashable, Hashable, Lean.ToExpr
 
 @[kstep] def Reg64s.get64 (s : Reg64s) (r : Reg64) : Width.W64.type := UInt64.toBitVec (match r with
@@ -536,11 +538,14 @@ def MachineData.storeAvx (s : MachineData) (addr : BitVec 64) {w : AvxWidth} (v 
 class Labels where
   label : Label → Int64
   gotSlot : Label → Int64
-export Labels (label gotSlot)
+  /-- Each thread-local symbol's offset from the thread pointer, as the linker assigns it. -/
+  tpoff : Label → Int64 := fun _ => 0
+export Labels (label gotSlot tpoff)
 
 @[kstep] def ConstExpr.interp [Labels] : ConstExpr → Std.Rco _root_.Int64 → _root_.Int64
   | .label l, _ => Labels.label l
   | .gotSlot l, _ => Labels.gotSlot l
+  | .tpoff l, _ => Labels.tpoff l
   | .int64 i, _ => i
   | .before_current_instruction, r => r.lower
   | .after_current_instruction, r => r.upper
@@ -551,6 +556,7 @@ export Labels (label gotSlot)
   let base := match a.base with
               | .some (.reg r) => (s.get64 r).toAddressSize.signed
               | .some .rip => p.upper.toInt
+              | .some .fs => s.fsBase.toBitVec.toInt
               | .none => 0
   let idx := match a.idx with
              | .some ⟨r, c⟩ => (s.get64 r).toAddressSize.signed * c.bytes
@@ -781,6 +787,23 @@ set_option maxHeartbeats 1000000
       of := v.signed != a.signed + 1 }
     { s with status }.set dst v p next)
   | .dec dst =>
+    dst.interp s p (fun a s =>
+    let v := a - 1
+    let status := .from_result v {
+      cf := s.status.cf
+      af := (v.take 4).unsigned != (a.take 4).unsigned - 1,
+      of := v.signed != a.signed - 1 }
+    { s with status }.set dst v p next)
+  -- One instruction is one step of the multithreaded machine, so `lock` adds nothing here.
+  | .lockInc dst =>
+    dst.interp s p (fun a s =>
+    let v := a + 1
+    let status := .from_result v {
+      cf := s.status.cf
+      af := (v.take 4).unsigned != (a.take 4).unsigned + 1,
+      of := v.signed != a.signed + 1 }
+    { s with status }.set dst v p next)
+  | .lockDec dst =>
     dst.interp s p (fun a s =>
     let v := a - 1
     let status := .from_result v {
@@ -1114,6 +1137,22 @@ set_option maxHeartbeats 1000000
     else match dst with
       | .mem _ => s.set dst d p (fun s => next (s.setReg acc d))
       | .reg _ => next (s.setReg acc d))
+  -- The destination takes the sum, the source the destination's old value; the flags are `add`'s. A memory
+  -- destination is stored first, at the address the registers gave before; a register destination is written last,
+  -- so `xadd %r, %r` leaves the sum, as Intel's order (source, then destination) does.
+  | .xadd _ dst src =>
+    dst.interp s p (fun b s =>
+    let a := s.regs.get src
+    let v := a + b
+    let status := .from_result v {
+      cf := v.unsigned != a.unsigned + b.unsigned
+      af := (v.take 4).unsigned != (a.take 4).unsigned + (b.take 4).unsigned,
+      of := v.signed != a.signed + b.signed }
+    let s := { s with status }
+    match dst with
+      | .mem _ => s.set dst v p (fun s => next (s.setReg src b))
+      | .reg _ => (s.setReg src b).set dst v p next)
+  | .pause => next s
   | .ud2 => .invalid_opcode
   | .jcc cc l =>
     if cc.interp s.status
@@ -1430,10 +1469,12 @@ theorem inert_of_size_zero [layout : Layout] [Labels] {i : Nat} {d : Directive}
   | word bytes _ => simp [Directive.interp, show bytes = 0 from hz]
 
 @[reducible]
-def Executable.labels (e : Executable) (slots : Label → Int64) : Labels :=
+def Executable.labels (e : Executable) (slots : Label → Int64) (tpoffs : Label → Int64 := fun _ => 0) :
+    Labels :=
   { label l := (e.withAddresses.findSome?
       (fun {directive, addr, ..} => if directive = .label l then .some addr else .none)).getD (-1)
-    gotSlot := slots }
+    gotSlot := slots
+    tpoff := tpoffs }
 
 def Executable.directivesFromLabel (e : Executable) (l : Label) : List (Kraken.Sized Directive) :=
   e.program.dropWhile (·.directive != .label l)

@@ -479,7 +479,7 @@ local elab "elabX64% " s:str : term => elabX64 s.getString
 #guard_msgs in
 #check elabX64% ".long"
 
-/-- error: <input>:1:12: expected x64_reg_name -/
+/-- error: <input>:1:12: expected 'fs' or x64_reg_name -/
 #guard_msgs in
 #check elabX64% "xorq %rax, %unlikely"
 

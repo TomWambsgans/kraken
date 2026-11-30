@@ -57,11 +57,13 @@ instance {w} : ToString (AvxReg w) where
 def RegOrRip.toStr (b : RegOrRip) (addr_w : Width := .W64) : String := match b with
   | .reg r => toString (Reg.low r addr_w)
   | .rip => "rip"
+  | .fs => "fs"
 instance : ToString RegOrRip where toString b := b.toStr
 
 def ConstExpr.toStr : ConstExpr → String
   | .label l => l
   | .gotSlot l => s!"slot({l})"
+  | .tpoff l => s!"{l}@TPOFF"
   | .int64 i => s!"{i}"
   | .before_current_instruction => "."
   | .after_current_instruction => "."
@@ -83,8 +85,8 @@ def AddrExpr.toStr (a : AddrExpr) (addr_w : Width := .W64) : String :=
     -- (like RelRegOrMem.toStr below)
     | .some .rip, .sub e .after_current_instruction => toString e
     | _, _ => toString a.disp
-  "[" ++ "+".intercalate (
-    (match a.base with | .some b => [b.toStr addr_w] | _ => [])
+  (if a.base == .some .fs then "fs:" else "") ++ "[" ++ "+".intercalate (
+    (match a.base with | .some .fs => [] | .some b => [b.toStr addr_w] | _ => [])
     ++ (match a.idx with | .some ⟨r, s⟩ => [s!"{Reg.low r addr_w}*{s.bytes}"] | _ => [])
     ++ [dispStr]
   ) ++ "]"
@@ -167,6 +169,8 @@ def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := 
   | .adox dst src => s!"adox {dst}, {src.toStr addr_w}"
   | .inc dst => s!"inc {dst.toStr addr_w}"
   | .dec dst => s!"dec {dst.toStr addr_w}"
+  | .lockInc dst => s!"lock inc {dst.toStr addr_w}"
+  | .lockDec dst => s!"lock dec {dst.toStr addr_w}"
   | .neg dst => s!"neg {dst.toStr addr_w}"
   | .sub dst src => s!"sub {dst.toStr addr_w}, {src.toStr addr_w}"
   | .sbb dst src => s!"sbb {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -211,6 +215,8 @@ def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := 
   | .bzhi dst src n => s!"bzhi {dst}, {src.toStr addr_w}, {n}"
   | .movbe dst src => s!"movbe {dst.toStr addr_w}, {src.toStr addr_w}"
   | .cmpxchg l dst src => s!"{lockPrefix l}cmpxchg {dst.toStr addr_w}, {src}"
+  | .xadd l dst src => s!"{lockPrefix l}xadd {dst.toStr addr_w}, {src}"
+  | .pause => "pause"
   | .ud2 => "ud2"
   | .jcc cc l => s!"j{cc} {l}"
   | .jmp tgt => s!"jmp {tgt.toStr addr_w}"

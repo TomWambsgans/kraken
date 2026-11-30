@@ -271,7 +271,7 @@ end got
 /-! `div` raises #DE on a zero divisor or a quotient too wide for the destination. -/
 
 private def isDivideError {w} (op : Operation w) (s : MachineData) : Bool :=
-  let : Labels := ⟨fun _ => 0, fun _ => 0⟩
+  let : Labels := ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩
   let : AddressSize := ⟨.W64⟩
   go (op.interp ⟨0, 1⟩ s (fun s => .done ⟨s, 1⟩) (fun _ _ => .unimplemented "jump"))
 where go : Effects → Bool
@@ -281,7 +281,7 @@ where go : Effects → Bool
 
 /-- Runs `op`, resolving the undefined flags to zero. -/
 private def runDiv {w} (op : Operation w) (s : MachineData) : Option Reg64s :=
-  let : Labels := ⟨fun _ => 0, fun _ => 0⟩
+  let : Labels := ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩
   let : AddressSize := ⟨.W64⟩
   match op.interp ⟨0, 1⟩ s (fun s => .done ⟨s, 1⟩) (fun _ _ => .unimplemented "jump") with
   | @Effects.undefined _ t cont => match cont (t.from_hash 0) with
@@ -318,7 +318,7 @@ private def runDiv {w} (op : Operation w) (s : MachineData) : Option Reg64s :=
 /-! `vmovdqa` faults on a memory operand not aligned to its width, and `vmovdqu` does not. -/
 
 private def runAvx {w} (op : AvxOperation w) : Effects :=
-  let : Labels := ⟨fun _ => 0, fun _ => 0⟩
+  let : Labels := ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩
   let : AddressSize := ⟨.W64⟩
   op.interp ⟨0, 1⟩ s (fun s => .done ⟨s, 1⟩)
 
@@ -336,3 +336,35 @@ private def at0x1010 {w} : AvxRegOrMem w := .mem { base := none, idx := none, di
 #guard match runAvx (w := .W256) (.vmovdqu (.avx (.ymm .mm0)) at0x1010) with
   | .require_read_access .. => true
   | _ => false
+
+
+/-! `xadd`, `lock inc`, `lock dec` and addresses in the FS segment. -/
+
+private def runAtomic {w} (op : Operation w) (s : MachineData) : Option MachineData :=
+  let : Labels := ⟨fun _ => 0, fun _ => 0, fun l => if l == "tls" then -0x18 else 0⟩
+  let : AddressSize := ⟨.W64⟩
+  go (op.interp ⟨0, 1⟩ s (fun s => .done ⟨s, 1⟩) (fun _ _ => .unimplemented "jump"))
+where go : Effects → Option MachineData
+  | .done st => some st.data
+  | .require_read_access _ ok | .require_write_access _ ok => go (ok ())
+  | _ => none
+
+private def at0x1000 : AddrExpr := { base := none, idx := none, disp := .int64 0x1000 }
+
+-- `lock xaddq %rsi, 0x1000` with 5 there and 3 in rsi: 8 there, 5 in rsi.
+#guard (runAtomic (.xadd true (.mem at0x1000) (.low .rsi .W64))
+  { s with dmem := Mem.storeInt s.dmem 0x1000 8 5, regs := { rsi := 3 } }).map
+    (fun d => (Mem.loadInt d.dmem 0x1000 8, d.regs.rsi)) == some (some 8, 5)
+-- `xaddq %rax, %rax` with 3 in rax leaves the sum; `xaddq %rsi, %rdi` swaps in the old value.
+#guard (runAtomic (.xadd false (.reg (.low .rax .W64)) (.low .rax .W64)) { s with regs := { rax := 3 } }).map
+    (·.regs.rax) == some 6
+#guard (runAtomic (.xadd false (.reg (.low .rdi .W64)) (.low .rsi .W64)) { s with regs := { rsi := 3, rdi := 5 } }).map
+    (fun d => (d.regs.rdi, d.regs.rsi)) == some (8, 5)
+-- `lock incl 0x1000`, then `lock decq 0x1000` back.
+#guard (runAtomic (w := .W32) (.lockInc (.mem at0x1000)) s).map (Mem.loadInt ·.dmem 0x1000 4) == some (some 1)
+#guard ((runAtomic (w := .W32) (.lockInc (.mem at0x1000)) s).bind
+    (runAtomic (w := .W64) (.lockDec (.mem at0x1000)))).map
+  (Mem.loadInt ·.dmem 0x1000 8) == some (some 0)
+-- `movb $1, %fs:tls@TPOFF` with the FS base 0x1020 writes the byte at 0x1008.
+#guard (runAtomic (w := .W8) (.mov (.mem { base := some .fs, idx := none, disp := .tpoff "tls" }) (.imm (.int64 1)))
+  { s with regs := { fsBase := 0x1020 } }).map (Mem.loadInt ·.dmem 0x1008 1) == some (some 1)

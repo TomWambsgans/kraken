@@ -88,6 +88,8 @@ abbrev Label := String
 inductive ConstExpr
   | label (_ : Label)
   | gotSlot (_ : Label)
+  -- A thread-local symbol's offset from the thread pointer (`sym@TPOFF`), as the linker assigns it
+  | tpoff (_ : Label)
   | int64 (_ : Int64)
   | before_current_instruction | after_current_instruction
   | add (_ _ : ConstExpr) | sub (_ _ : ConstExpr)
@@ -124,7 +126,8 @@ structure AvxRegW where (w : AvxWidth) (reg : AvxReg w)
 --
 -- Implementation-wise, this means that our parser *will* have to do some amount
 -- of type inference.
-inductive RegOrRip where | reg (_ : Reg64) | rip : RegOrRip
+-- `fs` is the FS segment's base (`%fs:disp`, thread-local storage), with no base register.
+inductive RegOrRip where | reg (_ : Reg64) | rip : RegOrRip | fs : RegOrRip
   deriving Repr, BEq, DecidableEq, Hashable, Lean.ToExpr
 
 structure AddrIndex where
@@ -210,6 +213,9 @@ inductive Operation (w : Width)
   | adox (dst : Reg w) (src : RegOrMem w) -- {_ : 32 <= w.bits}
   | inc  (_ : RegOrMem w)
   | dec  (_ : RegOrMem w)
+  -- `lock inc` and `lock dec`: for one thread, `inc` and `dec`
+  | lockInc (_ : RegOrMem w)
+  | lockDec (_ : RegOrMem w)
   | neg  (_ : RegOrMem w)
   | sub  (_ : Dst w) (src : Operand w)
   | sbb  (_ : Dst w) (src : Operand w)
@@ -260,6 +266,10 @@ inductive Operation (w : Width)
   | movbe (_ : RegOrMem w) (src : RegOrMem w)
   -- Compare and exchange; `lock` changes nothing for one thread
   | cmpxchg (lock : Bool) (_ : Dst w) (src : Reg w)
+  -- Exchange and add; `lock` changes nothing for one thread
+  | xadd (lock : Bool) (_ : Dst w) (src : Reg w)
+  -- Spin-wait hint: nothing for one thread
+  | pause
   | ud2
   -- Control flow
   | jcc (cc : CondCode) (target : Label)
@@ -373,7 +383,7 @@ inductive Instr
 def ConstExpr.hasSlot : ConstExpr → Bool
   | .gotSlot _ => true
   | .add a b | .sub a b => a.hasSlot || b.hasSlot
-  | .label _ | .int64 _ | .before_current_instruction | .after_current_instruction => false
+  | .label _ | .tpoff _ | .int64 _ | .before_current_instruction | .after_current_instruction => false
 
 def RegOrMem.hasSlot {w} : RegOrMem w → Bool
   | .reg _ => false
@@ -402,14 +412,15 @@ def Operation.hasSlot {w} : Operation w → Bool
     dst.hasSlot || src.hasSlot
   | .movsx dst src | .movzx dst src => dst.hasSlot || src.hasSlot
   | .push src => src.hasSlot
-  | .pop dst | .inc dst | .dec dst | .neg dst | .not dst | .mul dst | .div dst | .imul1 dst =>
+  | .pop dst | .inc dst | .dec dst | .lockInc dst | .lockDec dst | .neg dst | .not dst | .mul dst | .div dst
+  | .imul1 dst =>
     dst.hasSlot
   | .setcc _ dst => dst.hasSlot
   | .tzcnt _ src | .lzcnt _ src | .bsr _ src | .popcnt _ src | .shlx _ src _ | .shrx _ src _
   | .sarx _ src _ => src.hasSlot
   | .rorx _ src imm => src.hasSlot || imm.hasSlot
   | .btc dst src => dst.hasSlot || src.hasSlot
-  | .xchg dst _ | .cmpxchg _ dst _ => dst.hasSlot
+  | .xchg dst _ | .cmpxchg _ dst _ | .xadd _ dst _ => dst.hasSlot
   | .andn _ _ src | .blsr _ src | .bzhi _ src _ => src.hasSlot
   | .movbe dst src => dst.hasSlot || src.hasSlot
   | .cmovcc _ _ src | .adcx _ src | .adox _ src | .mulx _ _ src => src.hasSlot
@@ -420,7 +431,7 @@ def Operation.hasSlot {w} : Operation w → Bool
   | .shld dst _ count | .shrd dst _ count => dst.hasSlot || count.hasSlot
   | .bt _ offset | .bts _ offset => offset.hasSlot
   | .jmp target | .call target => target.hasSlot
-  | .movs _ | .stos _ | .bswap _ | .cld | .std | .ud2 | .jcc _ _ | .ret | .nop _ | .nopalign _ _ =>
+  | .movs _ | .stos _ | .bswap _ | .cld | .std | .pause | .ud2 | .jcc _ _ | .ret | .nop _ | .nopalign _ _ =>
     false
 
 def AvxRegOrMem.hasSlot {w} : AvxRegOrMem w → Bool

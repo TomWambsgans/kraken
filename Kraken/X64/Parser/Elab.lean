@@ -200,6 +200,8 @@ def elabConstExpr (stx : TSyntax `x64_const) : TermElabM Expr := withRef stx do
     pure (mkApp2 (mkConst ``ConstExpr.sub) s (toExpr (ConstExpr.int64 i)))
   | `(x64_const| $a:x64_ident - $b:x64_ident) =>
     pure (mkApp2 (mkConst ``ConstExpr.sub) (← elabConstExprIdent a) (← elabConstExprIdent b))
+  | `(x64_const| $id:x64_ident @TPOFF) =>
+    return mkApp (mkConst ``ConstExpr.tpoff) (← elabIdent id)
   | `(x64_const| $id:x64_ident) =>
     elabConstExprIdent id
   | _ => throwError "invalid constant expression"
@@ -401,6 +403,10 @@ def elabMem (stx : TSyntax `x64_mem) : X64ElabM Expr := withRef stx <| computing
     let idx ← elabLowReg idxStx
     let scale ← (evalScale <$> scStx?).getD (pure .W8)
     mkAddrExpr disp none (some (mkApp2 (mkConst ``AddrIndex.mk) idx (toExpr scale)))
+  | `(x64_mem| %fs:$disp:x64_const) =>
+    setOperandWidth (toExpr Width.W64)
+    let d ← elabConstExpr disp
+    mkAddrExpr d (some (mkConst ``RegOrRip.fs))
   | `(x64_mem| $disp:x64_const) =>
     setOperandWidth (toExpr Width.W64)
     let d ← elabConstExpr disp
@@ -752,6 +758,16 @@ def elabCmpxchg (lock : Bool) (op : TSyntax `x64_cmpxchg_op) (src : TSyntax `x64
     if lock && dst.isAppOf ``RegOrMem.reg then throwErrorAt op "lock needs a memory destination"
     mkAppWidth (mkConst ``Operation.cmpxchg) #[toExpr lock, dst, src]
 
+/-- Elaborate `xadd`, with or without `lock`, which needs a memory destination with `lock`. -/
+def elabXadd (lock : Bool) (op : TSyntax `x64_xadd_op) (src : TSyntax `x64_reg)
+    (dst : TSyntax `x64_operand) : TermElabM Expr := do
+  let (_, width?) ← splitWidthSuffixed op
+  mkRegularInstr (width? := width?) do
+    let src ← elabReg src
+    let dst ← elabRegOrMemOperand dst
+    if lock && dst.isAppOf ``RegOrMem.reg then throwErrorAt op "lock needs a memory destination"
+    mkAppWidth (mkConst ``Operation.xadd) #[toExpr lock, dst, src]
+
 /-- Elaborate an `x64_instr` syntax node into a `Lean.Expr` of type `Instr`. Each arm extracts any
     mnemonic stem and width suffix upfront (passing the width to `mkRegularInstr`), so that each
     mnemonic is split at most once and any operand disagreeing with the suffix is reported against it. -/
@@ -944,6 +960,20 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       mkAppWidth (mkConst ``Operation.movbe) #[dst, src]
   | `(x64_instr| $op:x64_cmpxchg_op $src:x64_reg, $dst:x64_operand) => elabCmpxchg false op src dst
   | `(x64_instr| lock $op:x64_cmpxchg_op $src:x64_reg, $dst:x64_operand) => elabCmpxchg true op src dst
+  | `(x64_instr| $op:x64_xadd_op $src:x64_reg, $dst:x64_operand) => elabXadd false op src dst
+  | `(x64_instr| lock $op:x64_xadd_op $src:x64_reg, $dst:x64_operand) => elabXadd true op src dst
+  | `(x64_instr| lock $op:x64_unary_op $dst:x64_operand) =>
+    let (stem, width?) ← splitWidthSuffixed op
+    mkRegularInstr (width? := width?) do
+      let mk ← match stem with
+        | "inc" => pure (mkConst ``Operation.lockInc)
+        | "dec" => pure (mkConst ``Operation.lockDec)
+        | _ => throwErrorAt op "lock takes inc or dec here"
+      let dst ← elabRegOrMemOperand dst
+      if dst.isAppOf ``RegOrMem.reg then throwErrorAt op "lock needs a memory destination"
+      mkAppWidth mk #[dst]
+  | `(x64_instr| pause) =>
+    mkClosedInstr .pause
   | `(x64_instr| vpblendvb $mask:x64_avx_reg, $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
     checkNo512 stx <| ← mkAvxInstr do
       let mask ← elabAvxReg mask
